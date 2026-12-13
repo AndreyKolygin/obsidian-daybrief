@@ -1,0 +1,9 @@
+{
+  "id": "daybrief",
+  "name": "DayBrief",
+  "version": "0.9.0",
+  "minAppVersion": "1.13.0",
+  "description": "Log daily work, carry tasks forward, and turn work entries into Markdown reports. Interface in Russian.",
+  "author": "Andrey Kolygin",
+  "isDesktopOnly": false
+}

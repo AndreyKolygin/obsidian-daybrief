@@ -1,0 +1,205 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  Row,
+  linkParts,
+  append,
+  read,
+  replace,
+  transfer,
+  period,
+  report,
+  parseInput,
+  plus,
+  latest,
+  line,
+} from "./core";
+const a = "2026-12-31",
+  b = "2027-01-01";
+const item: Row = {
+  day: a,
+  id: "abc-1",
+  time: "12:34",
+  k: 1,
+  p: "CRM",
+  t: "Проверить [[Заявки]] – финал",
+  share: true,
+};
+const text = append("# День\r\nВручную  \r\n", [item]);
+const [x] = read(text, a);
+test("Календарь на границах года, месяца и перехода часов", () => {
+  assert.equal(plus(a, 1), b);
+  assert.deepEqual(period(b, 1), ["2026-12-28", "2027-01-03"]);
+  assert.deepEqual(period("2024-02-08", 2), ["2024-02-01", "2024-02-29"]);
+  assert.equal(plus("2026-03-28", 1), "2026-03-29");
+});
+test("Все сокращения и многострочный ввод", () => {
+  for (const [i, p] of [..."+>!@?"].entries())
+    assert.deepEqual(parseInput(p + " Тест\nномер #Проект-1", 0, ""), {
+      k: i + 1,
+      p: "Проект-1",
+      t: "Тест\nномер",
+    });
+});
+test("Markdown сохраняет ручной текст, статус и ссылки", () => {
+  assert.equal(x.t, item.t);
+  assert.equal(x.p, item.p);
+  assert.equal(append(text, [x]), text);
+  const changed = replace(text, x, { ...x, k: 0 });
+  assert.equal(read(changed, a)[0].k, 0);
+  assert.throws(() => replace(changed, x));
+  assert.equal(replace(text, x), "# День\r\nВручную  \r\n");
+  for (const k of [0, 1, 2, 3, 4, 5]) {
+    const y = { ...item, k, p: "", share: false };
+    assert.equal(line(read(line(y), a)[0]), line(y));
+  }
+});
+test("Выборочный перенос, повторное завершение и цепочка", () => {
+  const other = { ...x, id: "two", k: 3 },
+    complete = { ...x, id: "done", k: 0 };
+  const rows = [x, other, complete];
+  const copy = transfer(rows, [x, complete], b);
+  assert.equal(copy.length, 1);
+  assert.equal(copy[0].id, x.id);
+  assert.equal(transfer(rows, [x], a).length, 0);
+  const tomorrow = read(append("", copy), b);
+  assert.equal(tomorrow[0].from, a);
+  const all = rows.concat(tomorrow);
+  assert.equal(transfer(all, [x], b).length, 0);
+  assert.equal(transfer(all, [x], plus(b, 1)).length, 0);
+  assert.equal(transfer(all, tomorrow, plus(b, 1)).length, 1);
+  assert.equal(latest(all).length, 3);
+});
+test("Последняя версия в периоде и исключение личных записей", () => {
+  const rows = [
+    x,
+    { ...x, day: b, k: 0 },
+    { ...x, id: "z", share: false, t: "Секрет" },
+  ];
+  const weekly = report(rows, a, b);
+  assert.match(weekly, /Результаты/);
+  assert.doesNotMatch(weekly, /Планы|Секрет/);
+  assert.match(report(rows, a, a), /Планы/);
+  assert.equal(report(rows, a, b, "другой"), "");
+  rows[1].share = false;
+  assert.equal(report(rows, a, b), "");
+});
+test("Разделители Markdown и совместимость со старыми дневниками", () => {
+  const md = line(item);
+  assert.match(md, / – /);
+  for (const sep of ["–", "-", "\u2014"]) {
+    assert.equal(read(md.replace(" – ", " " + sep + " "), a)[0].t, item.t);
+  }
+  assert.doesNotMatch(md + report([item], a, b), /\u2014/);
+});
+test("Абзацы, ссылки, перенос дня, изменение и удаление блока без потери соседних строк", () => {
+  const note = {
+    ...item,
+    id: "multi",
+    t: "Итоги\n\n- [План](https://example.org/a_(b))\n  Детали\nhttps://example.org/?a=1&b=2#test",
+  };
+  for (const nl of ["\n", "\r\n"]) {
+    const header = "# День" + nl + "Вручную  " + nl;
+    const last = { ...item, id: "last" };
+    const md = append(header, [item, note, last]);
+    const rows = read(md, a);
+    assert.deepEqual(
+      rows.map((x) => x.t),
+      [item.t, note.t, item.t],
+    );
+    assert.equal(append(md, [note]), md);
+    assert.equal(replace(md, rows[1]), append(header, [item, last]));
+    assert.equal(
+      replace(md, rows[1], { ...note, t: "Одна строка" }),
+      append(header, [item, { ...note, t: "Одна строка" }, last]),
+    );
+    assert.throws(() => replace(md.replace("Детали", "Правка"), rows[1]));
+    assert.equal(
+      read(append("", transfer(rows, [rows[1]], b)), b)[0].t,
+      note.t,
+    );
+    assert.match(
+      report(rows, a, b),
+      /Итоги  \n\n  - \[План\]\(https:\/\/example.org\/a_\(b\)\)/,
+    );
+  }
+});
+test("Адреса с параметрами, скобками и точкой в конце предложения", () => {
+  const parts = linkParts(
+    "См. [План](https://example.org/a_(b))\n(http://example.com/a?b=3#test).",
+  );
+  assert.deepEqual(
+    parts.filter((x) => x.href),
+    [
+      { text: "План", href: "https://example.org/a_(b)" },
+      {
+        text: "http://example.com/a?b=3#test",
+        href: "http://example.com/a?b=3#test",
+      },
+    ],
+  );
+  assert.equal(parts.at(-1)?.text, ").");
+  assert(
+    !linkParts("[ссылка](javascript:alert(1)) file:///tmp/test").some(
+      (x) => x.href,
+    ),
+  );
+});
+
+import { wikiQuery } from "./wiki";
+test("Внутренние ссылки, подписи, разделы и обычные адреса в одном тексте", () => {
+  const t = "[[План]]\n[[Работа/Обзор#Итоги|Статус]] и https://example.org";
+  const parts = linkParts(t);
+  assert.deepEqual(
+    parts.filter((p) => p.wiki),
+    [
+      { text: "План", wiki: "План" },
+      { text: "Статус", wiki: "Работа/Обзор#Итоги" },
+    ],
+  );
+  assert.equal(parts.at(-1)?.href, "https://example.org/");
+  assert.equal(read(line({ ...item, t }), a)[0].t, t);
+  assert(
+    report([{ ...item, t }], a, b).includes("[[Работа/Обзор#Итоги|Статус]]"),
+  );
+});
+test("Поиск незакрытой ссылки у курсора сохраняет подпись, заголовок и окружающий текст", () => {
+  for (const s of ["[[План]]", "[[А|Текст", "[[А#Глава", "[[А\nпосле", "\\[[А"])
+    assert.equal(wikiQuery(s, s.length), null);
+  const text = "[[Готово]]\nДо [[Старое#Раздел|Имя]] после";
+  const part = wikiQuery(text, text.indexOf("тарое"))!;
+  assert.equal(part.query, "с");
+  assert.equal(
+    text.slice(0, part.start) +
+      "[[Новое" +
+      part.suffix +
+      "]]" +
+      text.slice(part.end),
+    "[[Готово]]\nДо [[Новое#Раздел|Имя]] после",
+  );
+  assert.equal(wikiQuery("[[", 2)?.query, "");
+});
+
+import { moveEntry } from "./core";
+test("Все типы записей переносятся на свободные даты. Цепочка важнее порядка дат", () => {
+  for (let k = 0; k < 6; k++) {
+    const start = { ...x, k };
+    const future = moveEntry([start], start, "2027-03-01");
+    const back = {
+      ...moveEntry([start, future], future, "2026-12-01"),
+      t: "Финал",
+      k: 0,
+    };
+    const rows = [back, start, future];
+    assert.equal(latest(rows)[0], back);
+    assert.match(report(rows, "2026-12-01", "2026-12-31"), /Финал/);
+    assert.doesNotMatch(report(rows, "2026-12-01", "2027-03-01"), /Проверить/);
+    assert.equal(transfer(rows, [start], b).length, 0);
+    assert.throws(() => moveEntry(rows, back, a));
+    assert.throws(() => moveEntry(rows, back, back.day));
+    assert.throws(() => moveEntry(rows, back, "2027-02-29"));
+    assert.throws(() =>
+      moveEntry(rows, { ...back, raw: "устаревшая версия" }, "2027-02-28"),
+    );
+  }
+});

@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "module": "commonjs",
+    "target": "es2020",
+    "esModuleInterop": true,
+    "lib": ["DOM", "ES2022", "DOM.Iterable"]
+  }
+}

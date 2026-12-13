@@ -1,0 +1,318 @@
+export const types = [
+  "Готово",
+  "В планах",
+  "В работе",
+  "Блокер",
+  "Встреча",
+  "Заметка",
+];
+export const openTask = (k: number) => k >= 1 && k <= 3;
+export const pad = (n: number) => String(n).padStart(2, "0");
+export const iso = (d = new Date()) =>
+  [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+export const clock = (d = new Date()) =>
+  pad(d.getHours()) + ":" + pad(d.getMinutes());
+export const date = (s: string) => new Date(s + "T12:00:00");
+export function plus(s: string, n: number) {
+  const d = date(s);
+  d.setDate(d.getDate() + n);
+  return iso(d);
+}
+export const monday = (s: string) => plus(s, -((date(s).getDay() + 6) % 7));
+export function period(s: string, r: number): [string, string] {
+  if (r === 1) return [monday(s), plus(monday(s), 6)];
+  if (r === 2) {
+    const a = s.slice(0, 8) + "01",
+      d = date(a);
+    d.setMonth(d.getMonth() + 1, 0);
+    return [a, iso(d)];
+  }
+  return [s, s];
+}
+export function storageRoot(value: string) {
+  const s = value.trim() || "DayBrief";
+  if (s === "/") return "";
+  if (
+    s.startsWith("/") ||
+    /[\\:*?"<>|]/.test(s) ||
+    Array.from(s).some((c) => c.charCodeAt(0) < 32) ||
+    s
+      .split("/")
+      .some(
+        (part) =>
+          part.startsWith(".") || part.endsWith(".") || part.trim() !== part,
+      )
+  )
+    throw Error("Укажите папку внутри хранилища, например Работа/Журнал");
+  return s.split("/").filter(Boolean).join("/") + "/";
+}
+export const pathFor = (s: string, root = "DayBrief") =>
+  storageRoot(root) + s.slice(0, 4) + "/" + s.slice(5, 7) + "/" + s + ".md";
+export interface Row {
+  id: string;
+  day: string;
+  time: string;
+  k: number;
+  p: string;
+  t: string;
+  share: boolean;
+  from?: string;
+  raw?: string;
+}
+export function parseInput(text: string, k: number, p: string) {
+  let t = text.replace(/\r\n?/g, "\n").trim();
+  const prefix = t.match(/^([+!@?>])\s+/);
+  if (prefix) {
+    k = "+>!@?".indexOf(prefix[1]) + 1;
+    t = t.slice(prefix[0].length).trim();
+  }
+  const tag = t.match(/\s+#([\p{L}\p{N}_/-]+)$/u);
+  if (tag) {
+    p = tag[1];
+    t = t.slice(0, -tag[0].length).trim();
+  }
+  return { t, k, p: p.replace(/[\r\n]+/g, " ").trim() };
+}
+// Each continuation is indented under the Markdown list item.
+// The two spaces before a newline preserve explicit breaks in reading mode.
+function markdownBody(text: string) {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((v, i, all) =>
+      v ? (i ? "  " : "") + v + (i + 1 < all.length ? "  " : "") : "",
+    )
+    .join("\n");
+}
+export function line(x: Row) {
+  const project = x.p ? " [" + x.p.replaceAll("]", "］") + "]" : "";
+  return (
+    "- " +
+    x.time +
+    " · " +
+    types[x.k] +
+    project +
+    " – " +
+    markdownBody(x.t) +
+    " <!-- wl:" +
+    x.id +
+    " " +
+    (x.share ? "report" : "private") +
+    (x.from ? " from=" + x.from : "") +
+    " -->"
+  );
+}
+const endMark = / <!-- wl:([\w-]+) (report|private)(?: from=([\d-]+))? -->\s*$/;
+export function read(md: string, day: string): Row[] {
+  const rows: Row[] = [],
+    lines = md.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const first = lines[i].replace(/\r$/, "");
+    const m = first.match(
+      /^- (\d\d:\d\d) · ([^[]+?)(?: \[([^\]]*)\])? [–\u2014-] (.*)$/,
+    );
+    if (!m) continue;
+    const k = types.indexOf(m[2]);
+    if (k < 0) continue;
+    const start = i,
+      parts = [m[4]];
+    let end = m[4].match(endMark);
+    while (!end && i + 1 < lines.length) {
+      const next = lines[i + 1].replace(/\r$/, "");
+      if (next !== "" && !next.startsWith("  ")) break;
+      i++;
+      const body = next.slice(2);
+      parts.push(body);
+      end = body.match(endMark);
+    }
+    if (!end) continue;
+    parts[parts.length - 1] = parts[parts.length - 1].slice(0, end.index);
+    const t = parts
+      .map((v, j) => (j + 1 < parts.length ? v.replace(/ {2}$/, "") : v))
+      .join("\n");
+    const raw = lines
+      .slice(start, i + 1)
+      .join("\n")
+      .replace(/\r$/, "");
+    rows.push({
+      time: m[1],
+      k,
+      p: m[3] || "",
+      t,
+      id: end[1],
+      share: end[2] === "report",
+      from: end[3],
+      day,
+      raw,
+    });
+  }
+  return rows;
+}
+export function append(md: string, rows: Row[]) {
+  const missing = rows.filter((x) => !md.includes("<!-- wl:" + x.id + " "));
+  if (!missing.length) return md;
+  const nl = md.includes("\r\n") ? "\r\n" : "\n";
+  return (
+    md +
+    (md && !md.endsWith("\n") ? nl : "") +
+    missing.map((x) => line(x).replaceAll("\n", nl)).join(nl) +
+    nl
+  );
+}
+export function replace(md: string, old: Row, next?: Row) {
+  const raw = old.raw;
+  const at = raw ? md.indexOf(raw) : -1;
+  if (
+    !raw ||
+    at < 0 ||
+    md.lastIndexOf(raw) !== at ||
+    (at > 0 && md[at - 1] !== "\n") ||
+    !/^(\r?\n|$)/.test(md.slice(at + raw.length))
+  )
+    throw Error("Запись изменилась. Обновите журнал и повторите правку.");
+  const tail = md.slice(at + raw.length);
+  const nl =
+    raw.includes("\r\n") || tail.startsWith("\r\n") || md.includes("\r\n")
+      ? "\r\n"
+      : "\n";
+  return (
+    md.slice(0, at) +
+    (next ? line(next).replaceAll("\n", nl) + tail : tail.replace(/^\r?\n/, ""))
+  );
+}
+export type Fragment = { text: string; href?: string; wiki?: string };
+export function linkParts(text: string): Fragment[] {
+  const parts: Fragment[] = [];
+  const pattern =
+    /\[([^\]\n]+)\]\((https?:\/\/(?:[^\s<>()]|\([^\s<>()]*\))+)\)|\[\[([^[\]\n|]+)(?:\|([^[\]\n]*))?\]\]|https?:\/\/[^\s<>"«»“”]+/gi;
+  let pos = 0;
+  for (const m of text.matchAll(pattern)) {
+    const at = m.index;
+    if (m[3]) {
+      const target = m[3].trim();
+      if (!target) continue;
+      if (at > pos) parts.push({ text: text.slice(pos, at) });
+      parts.push({ text: m[4]?.trim() || target, wiki: target });
+      pos = at + m[0].length;
+      continue;
+    }
+    let url = m[2] || m[0].replace(/[.,;:!?…\]}'’]+$/u, "");
+    if (!m[2]) {
+      let extra = url.split(")").length - url.split("(").length;
+      while (extra-- > 0 && url.endsWith(")")) url = url.slice(0, -1);
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      continue;
+    }
+    if (!["http:", "https:"].includes(parsed.protocol)) continue;
+    if (at > pos) parts.push({ text: text.slice(pos, at) });
+    parts.push({ text: m[1] || url, href: parsed.href });
+    pos = at + (m[2] ? m[0].length : url.length);
+  }
+  if (pos < text.length) parts.push({ text: text.slice(pos) });
+  return parts;
+}
+// A manual transfer can point backwards in calendar time. Follow the history
+// from its last entry, even if an intermediate day lies outside the report.
+export function latest(rows: Row[], a = "", b = "9999-12-31") {
+  const byId = new Map<string, Map<string, Row>>();
+  const previous = new Set<string>();
+  for (const x of rows) {
+    let days = byId.get(x.id);
+    if (!days) {
+      days = new Map();
+      byId.set(x.id, days);
+    }
+    days.set(x.day, x);
+    if (x.from) previous.add(x.id + "@" + x.from);
+  }
+  const result: Row[] = [];
+  for (const [id, days] of byId) {
+    let selected: Row | undefined;
+    for (const end of days.values()) {
+      if (previous.has(id + "@" + end.day)) continue;
+      let x: Row | undefined = end;
+      while (x && (x.day < a || x.day > b))
+        x = x.from ? days.get(x.from) : undefined;
+      if (x && (!selected || selected.day < x.day)) selected = x;
+    }
+    if (selected) result.push(selected);
+  }
+  return result;
+}
+function carried(x: Row, dest: string): Row {
+  return { ...x, day: dest, from: x.day, time: "00:00", raw: undefined };
+}
+export function moveEntry(all: Row[], x: Row, dest: string) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(dest) ||
+    iso(date(dest)) !== dest ||
+    dest.startsWith("0000")
+  )
+    throw Error("Выберите корректную дату.");
+  if (dest === x.day) throw Error("Выберите другую дату.");
+  const chain = all.filter((y) => y.id === x.id);
+  if (chain.some((y) => y.day === dest))
+    throw Error("Запись уже есть на этой дате. Выберите другую дату.");
+  const current = latest(chain)[0];
+  if (
+    !current ||
+    current.day !== x.day ||
+    current.raw !== x.raw ||
+    chain.some((y) => y.from === x.day)
+  )
+    throw Error("Запись изменили или перенесли. Откройте её заново.");
+  return carried(current, dest);
+}
+export function transfer(all: Row[], chosen: Row[], dest: string) {
+  const occupied = new Set(all.filter((x) => x.day === dest).map((x) => x.id));
+  const last = latest(all);
+  return last
+    .filter(
+      (x) =>
+        chosen.some(
+          (y) => x.day === y.day && x.id === y.id && x.raw === y.raw,
+        ) &&
+        openTask(x.k) &&
+        dest > x.day &&
+        !occupied.has(x.id),
+    )
+    .map((x) => carried(x, dest));
+}
+export function report(rows: Row[], a: string, b: string, project = "") {
+  const list = latest(rows, a, b).filter(
+    (x) => x.share && (!project || x.p === project),
+  );
+  if (!list.length) return "";
+  const out = [
+    "# Отчёт за " +
+      a +
+      (a === b ? "" : " – " + b) +
+      (project ? " · " + project : ""),
+  ];
+  for (const k of [0, 2, 3, 1, 4, 5]) {
+    const group = list
+      .filter((x) => x.k === k)
+      .sort(
+        (x, y) => x.p.localeCompare(y.p, "ru") || x.day.localeCompare(y.day),
+      );
+    if (group.length)
+      out.push(
+        "",
+        "## " +
+          ["Результаты", "Планы", "В работе", "Блокеры", "Встречи", "Заметки"][
+            k
+          ],
+        ...group.map(
+          (x) =>
+            "- " +
+            (x.p && !project ? "**" + x.p + "** – " : "") +
+            markdownBody(x.t),
+        ),
+      );
+  }
+  return out.join("\n") + "\n";
+}
