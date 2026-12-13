@@ -600,6 +600,7 @@ export default class DayBrief extends Plugin {
       const k = parseInput(input.value, chosen, project.value).k;
       kind.selectedIndex = k;
       group.hidden = !prefs.showCategories;
+      bar.setAttribute("data-categories", String(prefs.showCategories));
       work = manual ?? include(prefs, k);
       options.forEach((b, i) =>
         b.setAttribute("aria-pressed", String(work === (i === 1))),
@@ -1339,8 +1340,7 @@ class Journal extends ItemView {
         kind.disabled = !!dest;
         const body = item.createDiv({ cls: "wl-text" });
         noteText(body, x.t, this.app, this.plugin.journalPath(x.day));
-        const meta = this.side ? item : body;
-        const info = meta.createDiv({ cls: "wl-muted db-info" });
+        const info = item.createDiv({ cls: "wl-muted db-info" });
         if (q)
           button(info, x.day, () => this.navigate(x.day, false), "db-daylink");
         if (x.p) info.createSpan({ text: x.p });
@@ -1371,6 +1371,7 @@ class Journal extends ItemView {
           },
         );
         visibility.hidden = !this.plugin.settings.showCategories;
+        info.hidden = visibility.hidden && !q && !x.p && !from && !dest;
         visibility.className =
           "db-visibility " + (x.share ? "db-work" : "db-private");
         visibility.setAttribute(
