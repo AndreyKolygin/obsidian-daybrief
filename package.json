@@ -1,11 +1,11 @@
 {
   "name": "daybrief",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.9.1",
   "scripts": {
     "build": "tsc --noEmit && esbuild main.ts --bundle --platform=browser --external:obsidian --format=cjs --target=es2020 --outfile=main.js",
-    "test": "esbuild test.ts --bundle --platform=node --outfile=test.cjs && node --test test.cjs integration.cjs",
-    "lint": "eslint main.ts core.ts migration.ts settings.ts wiki.ts manifest.json"
+    "test": "esbuild tests/unit.cjs --bundle --platform=node --outfile=dist/unit.cjs && node --test dist/unit.cjs tests/integration.cjs",
+    "lint": "eslint --max-warnings 0 \"**/*.ts\" \"tests/**/*.cjs\" manifest.json"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

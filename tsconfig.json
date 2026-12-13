@@ -5,6 +5,9 @@
     "module": "commonjs",
     "target": "es2020",
     "esModuleInterop": true,
-    "lib": ["DOM", "ES2022", "DOM.Iterable"]
-  }
+    "lib": ["DOM", "ES2022", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["*.ts", "tests/unit.cjs"]
 }

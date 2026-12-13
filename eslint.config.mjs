@@ -11,7 +11,12 @@ export default tseslint.config(
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.mjs", "manifest.json", "versions.json"],
+          allowDefaultProject: [
+            "tests/integration.cjs",
+            "eslint.config.mjs",
+            "manifest.json",
+            "versions.json",
+          ],
         },
         tsconfigRootDir: import.meta.dirname,
         extraFileExtensions: [".json"],
@@ -19,6 +24,16 @@ export default tseslint.config(
     },
   },
   ...obsidianmd.configs.recommended,
+  {
+    files: ["tests/**/*.cjs"],
+    languageOptions: { globals: globals.node, sourceType: "commonjs" },
+    rules: {
+      "no-undef": "error",
+      "no-unused-vars": "error",
+      "no-regex-spaces": "error",
+      "no-useless-escape": "error",
+    },
+  },
   globalIgnores([
     "node_modules",
     "dist",

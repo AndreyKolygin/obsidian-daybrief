@@ -1,7 +1,6 @@
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import {
-  Row,
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const {
   linkParts,
   append,
   read,
@@ -13,10 +12,11 @@ import {
   plus,
   latest,
   line,
-} from "./core";
+} = require("../core");
 const a = "2026-12-31",
   b = "2027-01-01";
-const item: Row = {
+/** @type {import("../core").Row} */
+const item = {
   day: a,
   id: "abc-1",
   time: "12:34",
@@ -120,7 +120,7 @@ test("Абзацы, ссылки, перенос дня, изменение и �
     );
     assert.match(
       report(rows, a, b),
-      /Итоги  \n\n  - \[План\]\(https:\/\/example.org\/a_\(b\)\)/,
+      /Итоги {2}\n\n {2}- \[План\]\(https:\/\/example.org\/a_\(b\)\)/,
     );
   }
 });
@@ -146,7 +146,7 @@ test("Адреса с параметрами, скобками и точкой �
   );
 });
 
-import { wikiQuery } from "./wiki";
+const { wikiQuery } = require("../wiki");
 test("Внутренние ссылки, подписи, разделы и обычные адреса в одном тексте", () => {
   const t = "[[План]]\n[[Работа/Обзор#Итоги|Статус]] и https://example.org";
   const parts = linkParts(t);
@@ -167,7 +167,8 @@ test("Поиск незакрытой ссылки у курсора сохра�
   for (const s of ["[[План]]", "[[А|Текст", "[[А#Глава", "[[А\nпосле", "\\[[А"])
     assert.equal(wikiQuery(s, s.length), null);
   const text = "[[Готово]]\nДо [[Старое#Раздел|Имя]] после";
-  const part = wikiQuery(text, text.indexOf("тарое"))!;
+  const part = wikiQuery(text, text.indexOf("тарое"));
+  assert.ok(part);
   assert.equal(part.query, "с");
   assert.equal(
     text.slice(0, part.start) +
@@ -180,7 +181,7 @@ test("Поиск незакрытой ссылки у курсора сохра�
   assert.equal(wikiQuery("[[", 2)?.query, "");
 });
 
-import { moveEntry } from "./core";
+const { moveEntry } = require("../core");
 test("Все типы записей переносятся на свободные даты. Цепочка важнее порядка дат", () => {
   for (let k = 0; k < 6; k++) {
     const start = { ...x, k };

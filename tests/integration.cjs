@@ -3,14 +3,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 let dialog;
-class Element {
+class MockElement {
   constructor() {
     this.children = [];
     this.value = "";
     this.validity = { valid: true };
   }
   createEl(tag, opt = {}) {
-    const el = new Element();
+    const el = new MockElement();
     Object.assign(el, opt, { tag, textContent: opt.text });
     this.children.push(el);
     return el;
@@ -53,8 +53,8 @@ class Element {
 }
 class Modal {
   constructor() {
-    this.modalEl = new Element();
-    this.contentEl = new Element();
+    this.modalEl = new MockElement();
+    this.contentEl = new MockElement();
   }
   setTitle() {}
   open() {
@@ -75,7 +75,7 @@ class PluginSettingTab {
     await this.plugin.saveSettings();
   }
 }
-class Plugin {
+class MockPlugin {
   addSettingTab(tab) {
     this.tab = tab;
   }
@@ -97,7 +97,7 @@ class ItemView {
   constructor(leaf) {
     this.leaf = leaf;
     this.app = leaf.app;
-    this.contentEl = new Element();
+    this.contentEl = new MockElement();
   }
   registerInterval() {}
 }
@@ -139,7 +139,7 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
     Modal,
     ItemView,
     TFile,
-    Plugin,
+    Plugin: MockPlugin,
     Notice: class {},
     setIcon() {},
   }),
@@ -316,7 +316,7 @@ test("Корневая папка, переключение журнала и п
       root + "/" + day.slice(0, 4) + "/" + day.slice(5, 7) + "/" + day + ".md",
     ),
   );
-  const el = new Element();
+  const el = new MockElement();
   p.preview(el, "Отчёт", day, day);
   await el.btn("Сохранить в Markdown").onclick();
   assert.equal(files.get(root + "/Reports/" + day + ".md").data, "Отчёт");
@@ -429,12 +429,12 @@ test("Переключение рабочей и личной записи в с
   assert.deepEqual(errors, []);
 });
 
-async function pick(el, name, i) {
+const pick = async (el, name, i) => {
   const field = el.all().find((e) => e.attr?.["aria-label"] === name);
   assert(field, name);
   field.selectedIndex = i;
   await field.onchange();
-}
+};
 test("Единая категория, ручной выбор, редактирование и фильтры", async () => {
   leaves.length = 0;
   saved = {
