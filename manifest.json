@@ -1,9 +1,9 @@
 {
   "id": "daybrief",
   "name": "DayBrief",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "minAppVersion": "1.13.0",
-  "description": "Log daily work, carry tasks forward, and turn work entries into Markdown reports. Russian journal with English settings.",
+  "description": "Log daily work, carry tasks forward, and turn work entries into Markdown reports.",
   "author": "Andrey Kolygin",
   "isDesktopOnly": false
 }

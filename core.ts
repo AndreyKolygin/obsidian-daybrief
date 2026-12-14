@@ -1,4 +1,13 @@
 export const types = [
+  "Done",
+  "Planned",
+  "In progress",
+  "Blocker",
+  "Meeting",
+  "Note",
+];
+// Older journals store the Russian labels directly in Markdown.
+const legacyTypes = [
   "Готово",
   "В планах",
   "В работе",
@@ -112,7 +121,8 @@ export function read(md: string, day: string): Row[] {
       /^- (\d\d:\d\d) · ([^[]+?)(?: \[([^\]]*)\])? [–\u2014-] (.*)$/,
     );
     if (!m) continue;
-    const k = types.indexOf(m[2]);
+    const current = types.indexOf(m[2]);
+    const k = current < 0 ? legacyTypes.indexOf(m[2]) : current;
     if (k < 0) continue;
     const start = i,
       parts = [m[4]];
@@ -169,7 +179,7 @@ export function replace(md: string, old: Row, next?: Row) {
     (at > 0 && md[at - 1] !== "\n") ||
     !/^(\r?\n|$)/.test(md.slice(at + raw.length))
   )
-    throw Error("Запись изменилась. Обновите журнал и повторите правку.");
+    throw Error("This entry has changed. Refresh the journal and try again.");
   const tail = md.slice(at + raw.length);
   const nl =
     raw.includes("\r\n") || tail.startsWith("\r\n") || md.includes("\r\n")
@@ -252,11 +262,11 @@ export function moveEntry(all: Row[], x: Row, dest: string) {
     iso(date(dest)) !== dest ||
     dest.startsWith("0000")
   )
-    throw Error("Выберите корректную дату.");
-  if (dest === x.day) throw Error("Выберите другую дату.");
+    throw Error("Choose a valid date.");
+  if (dest === x.day) throw Error("Choose another date.");
   const chain = all.filter((y) => y.id === x.id);
   if (chain.some((y) => y.day === dest))
-    throw Error("Запись уже есть на этой дате. Выберите другую дату.");
+    throw Error("This entry already exists on that date. Choose another date.");
   const current = latest(chain)[0];
   if (
     !current ||
@@ -264,7 +274,7 @@ export function moveEntry(all: Row[], x: Row, dest: string) {
     current.raw !== x.raw ||
     chain.some((y) => y.from === x.day)
   )
-    throw Error("Запись изменили или перенесли. Откройте её заново.");
+    throw Error("This entry has changed or moved. Reopen it.");
   return carried(current, dest);
 }
 export function transfer(all: Row[], chosen: Row[], dest: string) {
@@ -288,7 +298,7 @@ export function report(rows: Row[], a: string, b: string, project = "") {
   );
   if (!list.length) return "";
   const out = [
-    "# Отчёт за " +
+    "# Work report · " +
       a +
       (a === b ? "" : " – " + b) +
       (project ? " · " + project : ""),
@@ -297,15 +307,20 @@ export function report(rows: Row[], a: string, b: string, project = "") {
     const group = list
       .filter((x) => x.k === k)
       .sort(
-        (x, y) => x.p.localeCompare(y.p, "ru") || x.day.localeCompare(y.day),
+        (x, y) => x.p.localeCompare(y.p, "en") || x.day.localeCompare(y.day),
       );
     if (group.length)
       out.push(
         "",
         "## " +
-          ["Результаты", "Планы", "В работе", "Блокеры", "Встречи", "Заметки"][
-            k
-          ],
+          [
+            "Completed",
+            "Planned",
+            "In progress",
+            "Blockers",
+            "Meetings",
+            "Notes",
+          ][k],
         ...group.map(
           (x) =>
             "- " +

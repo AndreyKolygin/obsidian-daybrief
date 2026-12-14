@@ -1,3 +1,4 @@
+import { types } from "./core";
 import { App, PluginSettingTab, SettingDefinitionItem } from "obsidian";
 import type DayBrief from "./main";
 
@@ -114,14 +115,9 @@ export class PreferencesTab extends PluginSettingTab {
             control: {
               type: "dropdown",
               key: "kind",
-              options: {
-                "0": "Done",
-                "1": "Planned",
-                "2": "In progress",
-                "3": "Blocker",
-                "4": "Meeting",
-                "5": "Note",
-              },
+              options: Object.fromEntries(
+                types.map((label, index) => [String(index), label]),
+              ),
             },
           },
           {

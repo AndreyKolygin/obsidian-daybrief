@@ -49,7 +49,7 @@ export function wikiPicker(
 ) {
   const menu = form.createDiv({
     cls: "db-suggest",
-    attr: { role: "listbox", "aria-label": "Заметки Obsidian" },
+    attr: { role: "listbox", "aria-label": "Obsidian notes" },
   });
   menu.id = "db-notes-" + crypto.randomUUID();
   input.setAttribute("aria-autocomplete", "list");

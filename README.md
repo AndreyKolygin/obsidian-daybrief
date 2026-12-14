@@ -2,13 +2,13 @@
 
 [Руководство на русском](README.ru.md) · [Download the latest release](https://github.com/AndreyKolygin/obsidian-daybrief/releases/latest)
 
-DayBrief turns a daily work journal into editable Markdown reports in Obsidian. Settings are in English. The journal, commands and report headings are in Russian. Requires Obsidian 1.13.0 or later.
+DayBrief turns a daily work journal into editable Markdown reports in Obsidian. The interface and generated report headings are in English. Requires Obsidian 1.13.0 or later.
 
-![DayBrief journal with a quick entry, week navigation, project filters and task statuses](docs/screenshots/journal.jpg)
+![DayBrief journal with a quick entry, week navigation, project filters and task statuses](docs/screenshots/journal-en.jpg)
 
 ## Capture a day
 
-Open **DayBrief: Открыть журнал** from the command palette or select the notebook icon. Keep the journal in a tab or either sidebar. Assign a hotkey to **DayBrief: Быстрая запись** to log something for today from any note.
+Open **DayBrief: Open journal** from the command palette or select the notebook icon. Keep the journal in a tab or either sidebar. Assign a hotkey to **DayBrief: Quick entry** to log something for today from any note.
 
 Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions. Add a project at the end with `#Project`. A prefix followed by a space sets the entry type.
 
@@ -23,19 +23,19 @@ Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions
 
 For a compact view, go to **Settings → DayBrief → Journal → Open journal in** and choose **Left sidebar** or **Right sidebar**.
 
-![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar.jpg)
+![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
 ## Close the workday
 
-Reschedule an entry directly or use **Завершить рабочий день** to review unfinished tasks together. Follow the date links to trace an item across days.
+Reschedule an entry directly or use **End workday** to review unfinished tasks together. Follow the date links to trace an item across days.
 
-![End-of-day review with three tasks selected for tomorrow and an editable report](docs/screenshots/close.jpg)
+![End-of-day review with three tasks selected for tomorrow and an editable report](docs/screenshots/close-en.jpg)
 
 ## Prepare a report
 
-Use **Подготовить отчёт** to choose a day, week, month or custom range and optionally a project. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
+Use **Prepare report** to choose a day, week, month or custom range and optionally a project. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
 
-![Weekly report for Atlas and Studio with the personal reminder excluded](docs/screenshots/report.jpg)
+![Weekly report for Atlas and Studio with the personal reminder excluded](docs/screenshots/report-en.jpg)
 
 ## Set your defaults
 
@@ -46,6 +46,8 @@ Under **Settings → DayBrief → New entries**, choose **Personal**, **Work** o
 The screenshots show a demo journal in a browser preview using DayBrief and Obsidian styles. The settings preview uses the plugin’s setting definitions. Appearance varies by theme and device.
 
 ## Storage and privacy
+
+DayBrief 0.9.4 reads both Russian and English status labels. New and edited entries use English labels. Opening an older journal leaves existing files untouched.
 
 Daily files live in `DayBrief/YYYY/MM/YYYY-MM-DD.md` and reports in `DayBrief/Reports/`. Personal entries are plain text in the same files as work entries. Anyone with access to the files can read them. Vault sync applies as usual. No analytics or external service is required.
 

@@ -77,9 +77,9 @@ test("Последняя версия в периоде и исключение 
     { ...x, id: "z", share: false, t: "Секрет" },
   ];
   const weekly = report(rows, a, b);
-  assert.match(weekly, /Результаты/);
-  assert.doesNotMatch(weekly, /Планы|Секрет/);
-  assert.match(report(rows, a, a), /Планы/);
+  assert.match(weekly, /Completed/);
+  assert.doesNotMatch(weekly, /Planned|Секрет/);
+  assert.match(report(rows, a, a), /Planned/);
   assert.equal(report(rows, a, b, "другой"), "");
   rows[1].share = false;
   assert.equal(report(rows, a, b), "");
@@ -203,4 +203,40 @@ test("Все типы записей переносятся на свободн�
       moveEntry(rows, { ...back, raw: "устаревшая версия" }, "2027-02-28"),
     );
   }
+});
+
+test("Read mixed English and legacy Russian journals without rewriting earlier entries", () => {
+  const legacy =
+    ["Готово", "В планах", "В работе", "Блокер", "Встреча", "Заметка"]
+      .map(
+        (type, k) =>
+          "- 09:00 · " +
+          type +
+          " [Демо] – Итог " +
+          k +
+          " <!-- wl:old" +
+          k +
+          " report -->",
+      )
+      .join("\n") + "\n";
+  const mixed = append(legacy, [{ ...item, k: 2, id: "new" }]);
+  assert.ok(mixed.startsWith(legacy));
+  assert.match(mixed, / · In progress /);
+  const all = read(mixed, a);
+  assert.deepEqual(
+    all.map((x) => x.k),
+    [0, 1, 2, 3, 4, 5, 2],
+  );
+  const summary = report(all, a, a);
+  for (const heading of [
+    "Completed",
+    "Planned",
+    "In progress",
+    "Blockers",
+    "Meetings",
+    "Notes",
+  ])
+    assert.ok(summary.includes("## " + heading + "\n"));
+  assert.ok(summary.includes("Итог 3"));
+  assert.ok(summary.startsWith("# Work report"));
 });

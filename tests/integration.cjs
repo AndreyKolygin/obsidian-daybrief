@@ -167,21 +167,21 @@ test("Собранный плагин · ввод, отчёт, завершен�
     const input = dialog.all().find((c) => c.tag === "textarea");
     input.value = value;
     input.oninput();
-    await dialog.btn("Записать ↵").onclick();
+    await dialog.btn("Log ↵").onclick();
     assert.equal(dialog, null);
   }
   assert.equal(p.rows.length, 5);
   const day = p.rows[0].day;
-  await view.contentEl.btn("Завершить рабочий день").onclick();
+  await view.contentEl.btn("End workday").onclick();
   const draft = dialog.all().find((c) => c.tag === "textarea");
   assert.match(draft.value, /Согласовал/);
   assert.doesNotMatch(draft.value, /Личное|Встреча/);
-  await dialog.btn("Сохранить в Markdown").onclick();
-  await dialog.btn("Завершить день").onclick();
+  await dialog.btn("Save as Markdown").onclick();
+  await dialog.btn("End day").onclick();
   assert.equal(p.rows.length, 7);
   assert(p.finished.has(day));
   await p.finish(day);
-  await dialog.btn("Завершить день").onclick();
+  await dialog.btn("End day").onclick();
   assert.equal(p.rows.length, 7);
   assert.equal(files.size, 3);
   const copy = new moduleMock.exports.default();
@@ -190,7 +190,7 @@ test("Собранный плагин · ввод, отчёт, завершен�
   assert.equal(copy.rows.length, 7);
   assert.equal(copy.rows.filter((x) => x.from).length, 2);
   view.navigate(day, true);
-  assert(view.contentEl.btn("Копировать"));
+  assert(view.contentEl.btn("Copy"));
   assert.deepEqual(errors, []);
 });
 test("Настройки, повторное открытие и синхронизация трёх панелей", async () => {
@@ -278,9 +278,9 @@ test("Настройки, повторное открытие и синхрон�
     .all()
     .filter((x) => x.tag === "input" || x.tag === "textarea");
   assert.equal(inputs[1].value, "Demo");
-  assert.equal(dialog.btn("Личное").attr["aria-pressed"], "true");
+  assert.equal(dialog.btn("Personal").attr["aria-pressed"], "true");
   inputs[0].value = "Проверка настроек";
-  await dialog.btn("Записать ↵").onclick();
+  await dialog.btn("Log ↵").onclick();
   for (const { view } of leaves)
     assert(
       view.contentEl.all().some((x) => x.textContent === "Проверка настроек"),
@@ -308,7 +308,7 @@ test("Совместимость со старыми дневниками без
   assert(old);
   assert(p.finished.has(old.day));
   await p.change(old, { ...old, k: 0 });
-  assert.match(files.get(path).data, /Готово/);
+  assert.match(files.get(path).data, /Done/);
   assert.equal(files.has(path.replace("Worklog", "DayBrief")), false);
   assert.equal(p.journalPath("2020-02-02"), "DayBrief/2020/02/2020-02-02.md");
 });
@@ -323,7 +323,7 @@ test("Корневая папка, переключение журнала и п
   await p.useRoot(await p.prepareRoot(root), "new");
   assert.equal(p.rows.length, 0);
   p.quick("Тест папки");
-  await dialog.btn("Записать ↵").onclick();
+  await dialog.btn("Log ↵").onclick();
   assert.equal(p.rows.length, 1);
   const day = p.rows[0].day;
   assert(
@@ -332,9 +332,9 @@ test("Корневая папка, переключение журнала и п
     ),
   );
   const el = new MockElement();
-  p.preview(el, "Отчёт", day, day);
-  await el.btn("Сохранить в Markdown").onclick();
-  assert.equal(files.get(root + "/Reports/" + day + ".md").data, "Отчёт");
+  p.preview(el, "Report", day, day);
+  await el.btn("Save as Markdown").onclick();
+  assert.equal(files.get(root + "/Reports/" + day + ".md").data, "Report");
   for (const path of ["../x", "/tmp/x", ".obsidian", "My/../Other", "C:\\x"])
     await assert.rejects(p.prepareRoot(path));
   assert.equal(p.settings.root, root);
@@ -437,9 +437,9 @@ test("Переключение рабочей и личной записи в с
   view.navigate("2020-02-01", false);
   const entry = () => p.rows.find((x) => x.id === "abc-123");
   assert(entry().share);
-  await pick(view.contentEl, "Изменить категорию записи", 0);
+  await pick(view.contentEl, "Change entry category", 0);
   assert.equal(entry().share, false);
-  await pick(view.contentEl, "Изменить категорию записи", 1);
+  await pick(view.contentEl, "Change entry category", 1);
   assert.equal(entry().share, true);
   assert.deepEqual(errors, []);
 });
@@ -469,38 +469,38 @@ test("Единая категория, ручной выбор, редактир
     form.btn(label).attr["aria-pressed"] === "true";
   const input = () => dialog.all().find((e) => e.tag === "textarea");
   await p.tab.setControlValue("category", "personal");
-  assert(active(view.contentEl, "Личное"));
+  assert(active(view.contentEl, "Personal"));
   p.quick("Сверка #CRM");
-  assert(active(dialog, "Личное"));
-  await dialog.btn("Записать ↵").onclick();
+  assert(active(dialog, "Personal"));
+  await dialog.btn("Log ↵").onclick();
   assert.equal(p.rows[0].share, false);
   await p.tab.setControlValue("category", "work");
   p.quick("? Записка #CRM");
-  assert(active(dialog, "Рабочее"));
-  await dialog.btn("Записать ↵").onclick();
+  assert(active(dialog, "Work"));
+  await dialog.btn("Log ↵").onclick();
   assert(p.rows.find((x) => x.t === "Записка").share);
   p.quick();
-  await dialog.btn("Личное").onclick();
+  await dialog.btn("Personal").onclick();
   input().value = "@ Обсуждение #CRM";
   input().oninput();
-  assert(active(dialog, "Личное"));
-  await dialog.btn("Записать ↵").onclick();
+  assert(active(dialog, "Personal"));
+  await dialog.btn("Log ↵").onclick();
   const edit = p.rows.find((x) => x.t === "Обсуждение");
   assert(!edit.share);
   p.quick("", edit);
-  assert(active(dialog, "Личное"));
-  await dialog.btn("Рабочее").onclick();
-  await dialog.btn("Сохранить").onclick();
+  assert(active(dialog, "Personal"));
+  await dialog.btn("Work").onclick();
+  await dialog.btn("Save").onclick();
   assert(p.rows.find((x) => x.t === "Обсуждение").share);
   const visible = (t) => view.contentEl.all().some((e) => e.textContent === t);
-  await pick(view.contentEl, "Категория записей", 1);
+  await pick(view.contentEl, "Filter by category", 1);
   assert(visible("Сверка") && !visible("Записка"));
-  await pick(view.contentEl, "Категория записей", 2);
+  await pick(view.contentEl, "Filter by category", 2);
   assert(!visible("Сверка") && visible("Записка") && visible("Обсуждение"));
-  await pick(view.contentEl, "Статус", 6);
+  await pick(view.contentEl, "Status", 6);
   assert(visible("Записка") && !visible("Обсуждение"));
-  await pick(view.contentEl, "Статус", 0);
-  await pick(view.contentEl, "Категория записей", 0);
+  await pick(view.contentEl, "Status", 0);
+  await pick(view.contentEl, "Filter by category", 0);
   assert(visible("Сверка") && visible("Записка"));
   const copy = new moduleMock.exports.default();
   copy.app = p.app;
@@ -508,7 +508,7 @@ test("Единая категория, ручной выбор, редактир
   assert.equal(copy.settings.category, "work");
   await p.tab.setControlValue("category", "auto");
   p.quick("? Внутренняя заметка");
-  assert(active(dialog, "Личное"));
+  assert(active(dialog, "Personal"));
   assert.deepEqual(errors, []);
 });
 test("Время под кнопками в обоих видах и в поиске", async () => {
@@ -526,7 +526,7 @@ test("Время под кнопками в обоих видах и в поис
       const [buttons, time] = tools.children;
       assert.equal(
         buttons.children.map((b) => b.attr["aria-label"]).join(","),
-        "Изменить,Перенести на другую дату,Удалить",
+        "Edit,Move to another date,Delete",
       );
       assert.equal(time.cls, "wl-time");
       assert.match(time.textContent, /^\d\d:\d\d$/);
@@ -557,7 +557,7 @@ test("Многострочная заметка из выделения, отк�
       throw Error("Shift+Enter должен вставлять новую строку");
     },
   });
-  await dialog.btn("Записать ↵").onclick();
+  await dialog.btn("Log ↵").onclick();
   assert.equal(p.rows[0].t, t);
   const view = p.factory({ app: p.app, getRoot: () => workspace.rightSplit });
   await view.onOpen();
@@ -568,7 +568,7 @@ test("Многострочная заметка из выделения, отк�
   p.quick("", p.rows[0]);
   assert.equal(field().value, t);
   field().value += "\nОбновлено";
-  await dialog.btn("Сохранить").onclick();
+  await dialog.btn("Save").onclick();
   assert.equal(p.rows[0].t, t + "\nОбновлено");
   assert.equal(p.rows.length, 1);
 });
@@ -626,7 +626,7 @@ test("Подсказки, открытие внутренней ссылки, п
     view.navigate("2026-03-02", false);
     assert.equal(
       view.contentEl.querySelector(".db-from").textContent,
-      "↪ Из 2026-03-01",
+      "↪ From 2026-03-01",
     );
     assert(!view.contentEl.querySelector(".wl-time"));
     const link = view.contentEl.querySelector(".db-wiki");
@@ -667,9 +667,9 @@ test("Переход в обе стороны находит запись по I
   for (const parent of [workspace.rootSplit, workspace.rightSplit]) {
     const v = p.factory({ app: p.app, getRoot: () => parent });
     v.navigate(moved.day, false);
-    await pick(v.contentEl, "Категория записей", 2);
-    await pick(v.contentEl, "Статус", 1);
-    const back = v.contentEl.btn("↪ Из " + original.day);
+    await pick(v.contentEl, "Filter by category", 2);
+    await pick(v.contentEl, "Status", 1);
+    const back = v.contentEl.btn("↪ From " + original.day);
     v.captureInput.value = "Черновик";
     await back.onclick();
     assert.equal(v.day, moved.day);
@@ -687,7 +687,7 @@ test("Переход в обе стороны находит запись по I
       v.contentEl
         .all()
         .find((el) => el.focused && el.scrolled === "center")
-        .btn("↪ Из " + original.day),
+        .btn("↪ From " + original.day),
     );
   }
 });
@@ -706,26 +706,26 @@ test("Скрытые категории, сброс фильтра, назнач
   const view = p.factory({ app: p.app, getRoot: () => workspace.rightSplit });
   leaves.push({ view });
   await view.onOpen();
-  await pick(view.contentEl, "Категория записей", 2);
+  await pick(view.contentEl, "Filter by category", 2);
   await p.tab.setControlValue("showCategories", false);
   assert.equal(view.categoryFilter, 0);
   assert(view.contentEl.querySelector(".db-category").hidden);
   assert(
     view.contentEl
       .all()
-      .find((e) => e.attr?.["aria-label"] === "Категория записей").hidden,
+      .find((e) => e.attr?.["aria-label"] === "Filter by category").hidden,
   );
   const add = async (text, expected) => {
     p.quick(text);
     assert(dialog.querySelector(".db-category").hidden);
-    await dialog.btn("Записать ↵").onclick();
+    await dialog.btn("Log ↵").onclick();
     assert.equal(p.rows.at(-1).share, expected);
   };
   await add("Черновик", false);
   await p.tab.setControlValue("category", "work");
   await add("? Результат", true);
   p.quick("", p.rows[0]);
-  await dialog.btn("Сохранить").onclick();
+  await dialog.btn("Save").onclick();
   assert.equal(p.rows[0].share, false);
   await p.tab.setControlValue("category", "auto");
   await add("@ Обсудили", true);
@@ -733,7 +733,7 @@ test("Скрытые категории, сброс фильтра, назнач
   assert(
     view.contentEl
       .all()
-      .filter((e) => e.attr?.["aria-label"] === "Изменить категорию записи")
+      .filter((e) => e.attr?.["aria-label"] === "Change entry category")
       .every((e) => e.hidden),
   );
   await p.finish(p.rows[0].day);
@@ -768,21 +768,21 @@ test("Перенос отдельно от завершения дня, отме
     view.navigate(day, false);
     const icon = view.contentEl
       .all()
-      .find((e) => e.attr?.["aria-label"] === "Перенести на другую дату");
+      .find((e) => e.attr?.["aria-label"] === "Move to another date");
     await icon.onclick();
     const date = dialog.all().find((e) => e.type === "date");
     date.value = day;
     date.oninput();
-    assert.equal(dialog.btn("Перенести").disabled, true);
-    await dialog.btn("Отмена").onclick();
+    assert.equal(dialog.btn("Move").disabled, true);
+    await dialog.btn("Cancel").onclick();
     assert.equal(p.rows.length, 2);
   }
   p.chooseMove(x);
   const date = dialog.all().find((e) => e.type === "date");
   date.value = dest;
   date.oninput();
-  assert.equal(dialog.btn("Перенести").disabled, false);
-  await dialog.btn("Перенести").onclick();
+  assert.equal(dialog.btn("Move").disabled, false);
+  await dialog.btn("Move").onclick();
   assert.equal(dialog, null);
   assert.equal(files.get(path).data, md);
   assert.equal(p.finished.size, 0);
@@ -793,15 +793,15 @@ test("Перенос отдельно от завершения дня, отме
   assert.equal(moved.from, day);
   assert.equal(moved.share, false);
   assert.equal(p.rows.length, 3);
-  await assert.rejects(p.moveOne(x, "2026-12-16"), /изменили/);
-  await assert.rejects(p.moveOne(moved, day), /уже есть/);
+  await assert.rejects(p.moveOne(x, "2026-12-16"), /has changed/);
+  await assert.rejects(p.moveOne(moved, day), /already exists/);
   await p.moveOne(moved, before);
   assert.equal(p.rows.length, 4);
   assert.equal(p.rows.find((r) => r.day === before).from, dest);
   assert.equal(p.finished.size, 0);
   await p.finish(day);
   assert.equal(dialog.all().filter((e) => e.type === "checkbox").length, 1);
-  await dialog.btn("Завершить день").onclick();
+  await dialog.btn("End day").onclick();
   assert.equal(p.rows.filter((r) => r.id === "plan").length, 3);
   assert.equal(p.rows.filter((r) => r.id === "other").length, 2);
   assert(p.finished.has(day));

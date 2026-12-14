@@ -38,7 +38,7 @@ const VIEW = "daybrief-journal";
 const daily = /(?:^|\/)(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})\.md$/;
 const closed = "<!-- daybrief:closed -->";
 const pretty = (s: string) =>
-  date(s).toLocaleDateString("ru-RU", {
+  date(s).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -118,7 +118,7 @@ function check(el: Box, label: string, on: boolean) {
 }
 function projects(rows: Row[]) {
   return [...new Set(rows.map((x) => x.p).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b, "ru"),
+    a.localeCompare(b, "en"),
   );
 }
 function noteText(el: Box, text: string, app: App, source: string) {
@@ -190,18 +190,18 @@ export default class DayBrief extends Plugin {
     );
     this.addCommand({
       id: "change-root",
-      name: "Сменить корневую папку",
+      name: "Change root folder",
       callback: () => this.chooseRoot(),
     });
     this.addCommand({
       id: "open",
-      name: "Открыть журнал",
+      name: "Open journal",
       callback: () => this.show().catch(fail),
     });
     for (const [place, name] of [
-      ["left", "Открыть на левой боковой панели"],
-      ["right", "Открыть на правой боковой панели"],
-      ["tab", "Открыть в центральной вкладке"],
+      ["left", "Open in left sidebar"],
+      ["right", "Open in right sidebar"],
+      ["tab", "Open in main tab"],
     ] as const) {
       this.addCommand({
         id: "open-" + place,
@@ -211,17 +211,17 @@ export default class DayBrief extends Plugin {
     }
     this.addCommand({
       id: "quick",
-      name: "Быстрая запись",
+      name: "Quick entry",
       callback: () => this.quick(),
     });
     this.addCommand({
       id: "finish",
-      name: "Завершить рабочий день",
+      name: "End workday",
       callback: () => this.finish(iso()).catch(fail),
     });
     this.addCommand({
       id: "report",
-      name: "Подготовить отчёт",
+      name: "Prepare report",
       callback: () => this.show(true).catch(fail),
     });
     this.registerEvent(
@@ -230,7 +230,7 @@ export default class DayBrief extends Plugin {
         if (text)
           menu.addItem((i) =>
             i
-              .setTitle("Добавить в DayBrief")
+              .setTitle("Add to DayBrief")
               .setIcon("notebook-pen")
               .onClick(() => this.quick(text)),
           );
@@ -280,7 +280,7 @@ export default class DayBrief extends Plugin {
             : place === "right"
               ? w.getRightLeaf(false)
               : w.getLeaf("tab");
-        if (!target) throw Error("Не удалось открыть панель");
+        if (!target) throw Error("Could not open the sidebar.");
         await target.setViewState({ type: VIEW, active: true });
         leaf = target;
       }
@@ -500,7 +500,7 @@ export default class DayBrief extends Plugin {
           !md.includes(closed)
         )
           throw Error(
-            "По этому пути уже есть другая заметка. Выберите отдельную папку DayBrief.",
+            "Another note already uses this path. Choose a separate folder for DayBrief.",
           );
         return fn(md);
       });
@@ -516,7 +516,7 @@ export default class DayBrief extends Plugin {
   quick(text = "", x?: Row) {
     const m = modal(
       this.app,
-      x ? "Изменить запись · " + x.day : "Быстрая запись · " + pretty(iso()),
+      x ? "Edit entry · " + x.day : "Quick entry · " + pretty(iso()),
     );
     const input = this.capture(
       m.contentEl,
@@ -542,8 +542,8 @@ export default class DayBrief extends Plugin {
       cls: "wl-entry",
       attr: {
         rows: "1",
-        "aria-label": "Текст записи",
-        title: "Shift+Enter – новая строка · Enter – сохранить",
+        "aria-label": "Entry text",
+        title: "Shift+Enter – new line · Enter – save",
       },
     });
     input.value = x?.t ?? text.replace(/\r\n?/g, "\n");
@@ -559,7 +559,7 @@ export default class DayBrief extends Plugin {
       bar,
       types,
       x?.k ?? Number(this.settings.kind),
-      "Тип записи",
+      "Entry type",
       (i) => {
         chosen = i;
         input.value = input.value.replace(/^([+!@?>])\s+/, "");
@@ -567,7 +567,7 @@ export default class DayBrief extends Plugin {
         input.focus();
       },
     );
-    const project = field(bar, "+ Проект", x?.p ?? this.settings.project);
+    const project = field(bar, "+ Project", x?.p ?? this.settings.project);
     project.addClass("wl-project");
     const list = form.createEl("datalist");
     list.id = "wl-" + crypto.randomUUID();
@@ -579,21 +579,21 @@ export default class DayBrief extends Plugin {
     project.onfocus = fill;
     const group = bar.createDiv({
       cls: "db-category",
-      attr: { role: "group", "aria-label": "Категория записи" },
+      attr: { role: "group", "aria-label": "Entry category" },
     });
     const prefs = this.settings;
     group.hidden = !prefs.showCategories;
     let chosen = kind.selectedIndex;
     let manual = x?.share;
     let work = false;
-    const options = ["Личное", "Рабочее"].map((name, i) => {
+    const options = ["Personal", "Work"].map((name, i) => {
       const b = button(group, name, () => {
         manual = i === 1;
         sync();
       });
       b.setAttribute(
         "title",
-        i ? "Рабочее · включить в отчёт" : "Личное · исключить из отчёта",
+        i ? "Work · Include in reports" : "Personal · Exclude from reports",
       );
       return b;
     });
@@ -609,19 +609,19 @@ export default class DayBrief extends Plugin {
       );
       kind.className = "wl-status wl-k" + k;
       input.placeholder = [
-        "Что удалось сделать?",
-        "Что запланировано?",
-        "Над чем работаешь?",
-        "Что мешает?",
-        "О чём договорились?",
-        "Что важно запомнить?",
+        "What did you finish?",
+        "What are you planning?",
+        "What are you working on?",
+        "What’s blocking you?",
+        "What did you agree on?",
+        "What do you want to remember?",
       ][k];
     }
     this.captureUpdates.set(input, sync);
     sync();
     const save = button(
       compact ? form : bar,
-      x ? "Сохранить" : "Записать ↵",
+      x ? "Save" : "Log ↵",
       async () => {
         const parsed = parseInput(
           input.value,
@@ -652,7 +652,7 @@ export default class DayBrief extends Plugin {
           manual = undefined;
           sync();
           after(work);
-          if (!compact) new Notice("DayBrief · Запись сохранена", 1400);
+          if (!compact) new Notice("DayBrief · Entry saved", 1400);
         } finally {
           input.readOnly = false;
           input.focus();
@@ -677,13 +677,13 @@ export default class DayBrief extends Plugin {
     if (this.settings.hints) {
       const hint = form.createDiv({
         cls: "wl-hint",
-        text: "+ план   ·   > в работе   ·   ! блокер   ·   @ встреча   ·   ? заметка   ·   #проект   ·   [[ заметка   ·   Shift+Enter – новая строка",
+        text: "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   Shift+Enter – new line",
       });
       if (compact) {
         hint.hidden = true;
         button(
           bar,
-          "Сокращения",
+          "Shortcuts",
           () => {
             hint.hidden = !hint.hidden;
             input.focus();
@@ -705,26 +705,26 @@ export default class DayBrief extends Plugin {
     const area = root.createEl("textarea", {
       cls: "wl-draft",
       attr: {
-        "aria-label": "Текст отчёта",
-        placeholder: "Нет записей с отметкой «В отчёт».",
+        "aria-label": "Report text",
+        placeholder: "No work entries for this period.",
       },
     });
     area.value = body;
     const actions = row(root);
-    button(actions, "Копировать", async () => {
+    button(actions, "Copy", async () => {
       if (!area.value.trim()) return;
       try {
         await navigator.clipboard.writeText(area.value);
-        new Notice("Отчёт скопирован");
+        new Notice("Report copied");
       } catch {
         area.focus();
         area.select();
-        new Notice("Скопируйте выделенный текст вручную");
+        new Notice("Copy the selected text manually.");
       }
     });
-    button(actions, "Сохранить в Markdown", async () => {
+    button(actions, "Save as Markdown", async () => {
       if (!area.value.trim()) return;
-      if (this.changing) throw Error("Дождитесь завершения смены папки.");
+      if (this.changing) throw Error("Wait for the folder change to finish.");
       const dir = storageRoot(this.settings.root) + "Reports";
       await this.folder(dir);
       const base = dir + "/" + a + (a === b ? "" : " – " + b);
@@ -735,24 +735,25 @@ export default class DayBrief extends Plugin {
       const snapshot = area.value;
       await this.app.vault.create(path, snapshot);
       saved?.(snapshot);
-      new Notice("Сохранено · " + path);
+      new Notice("Saved · " + path);
     });
     return area;
   }
   async moveOne(x: Row, dest: string) {
-    if (this.changing) throw Error("Дождитесь завершения смены папки.");
+    if (this.changing) throw Error("Wait for the folder change to finish.");
     await this.refresh(async () => {
       await this.scan();
       const copy = moveEntry(this.rows, x, dest);
       await this.patch(dest, (md) => {
         const updated = append(md, [copy]);
-        if (updated === md) throw Error("Запись уже есть в выбранном файле.");
+        if (updated === md)
+          throw Error("This entry already exists in the selected file.");
         return updated;
       });
     });
   }
   chooseMove(x: Row) {
-    const m = modal(this.app, "Перенести запись"),
+    const m = modal(this.app, "Move entry"),
       el = m.contentEl;
     m.modalEl.addClass("db-move-modal");
     el.createDiv({
@@ -762,28 +763,28 @@ export default class DayBrief extends Plugin {
     const preview = el.createDiv({ cls: "db-move-preview" });
     noteText(preview, x.t, this.app, this.journalPath(x.day));
     const fieldLabel = el.createEl("label", { cls: "db-destination" });
-    fieldLabel.createSpan({ text: "Новая дата" });
+    fieldLabel.createSpan({ text: "New date" });
     const today = iso();
     const target = field(
       fieldLabel,
-      "Дата переноса",
+      "Move to date",
       x.day < today ? today : nextDay(x.day, this.settings.skipWeekend),
       "date",
     );
     const quick = row(el, "db-move-dates");
     const hint = el.createDiv({ cls: "wl-hint" });
     const actions = row(el, "db-move-actions");
-    const cancel = button(actions, "Отмена", () => m.close(), "wl-push");
+    const cancel = button(actions, "Cancel", () => m.close(), "wl-push");
     const apply = button(
       actions,
-      "Перенести",
+      "Move",
       async () => {
         const dest = target.value;
         cancel.disabled = true;
         try {
           await this.moveOne(x, dest);
           m.close();
-          new Notice("Запись перенесена на " + pretty(dest));
+          new Notice("Entry moved to " + pretty(dest));
         } catch (e) {
           hint.setText(e instanceof Error ? e.message : String(e));
         } finally {
@@ -796,18 +797,16 @@ export default class DayBrief extends Plugin {
       try {
         moveEntry(this.rows, x, target.value);
         apply.disabled = false;
-        hint.setText(
-          "В журнале за исходную дату останется ссылка на перенесённую запись.",
-        );
+        hint.setText("The original journal entry will link to the new date.");
       } catch (e) {
         apply.disabled = true;
         hint.setText(e instanceof Error ? e.message : String(e));
       }
     };
     const dates = [
-      ["Сегодня", today],
-      ["Завтра", plus(today, 1)],
-      ["В понедельник", plus(monday(today), 7)],
+      ["Today", today],
+      ["Tomorrow", plus(today, 1)],
+      ["Next Monday", plus(monday(today), 7)],
     ];
     const shown = new Set([x.day]);
     for (const [label, day] of dates) {
@@ -831,13 +830,13 @@ export default class DayBrief extends Plugin {
   }
   async finish(day: string) {
     await this.refresh();
-    const m = modal(this.app, "Завершить рабочий день · " + pretty(day)),
+    const m = modal(this.app, "End workday · " + pretty(day)),
       el = m.contentEl;
     const rows = this.rows.filter((x) => x.day === day),
       current = new Set(latest(this.rows));
     const tasks = rows.filter((x) => openTask(x.k) && current.has(x));
     const done = rows.filter((x) => x.k === 0);
-    el.createEl("h4", { text: "Готово · " + done.length });
+    el.createEl("h4", { text: "Done · " + done.length });
     for (const x of done)
       noteText(
         el,
@@ -845,35 +844,38 @@ export default class DayBrief extends Plugin {
         this.app,
         this.journalPath(x.day),
       );
-    el.createEl("h4", { text: "Перенести на следующий день" });
+    el.createEl("h4", { text: "Carry over unfinished tasks" });
     const choices = tasks.map((x) => ({
       x,
       c: check(el, types[x.k] + " · " + (x.p ? x.p + " · " : "") + x.t, true),
     }));
     if (!choices.length)
-      el.createDiv({ cls: "wl-muted", text: "Нет открытых дел для переноса." });
+      el.createDiv({
+        cls: "wl-muted",
+        text: "No unfinished tasks to carry over.",
+      });
     const target = field(
       el,
-      "Дата переноса",
+      "Move to date",
       nextDay(day, this.settings.skipWeekend),
       "date",
     );
     target.min = plus(day, 1);
     target.hidden = !choices.length;
-    el.createEl("h4", { text: "Отчёт за день" });
+    el.createEl("h4", { text: "Daily report" });
     this.preview(el, report(rows, day, day), day, day);
     el.createDiv({
       cls: "wl-hint",
-      text: "Отчёт можно сохранить отдельно. Исходные записи останутся в журнале. Неотмеченные дела останутся на этой дате.",
+      text: "You can save the report separately. Original entries stay in the journal. Unchecked tasks stay on this date.",
     });
     button(
       el,
-      "Завершить день",
+      "End day",
       async () => {
         const chosen = choices.filter((o) => o.c.checked).map((o) => o.x),
           dest = target.value;
         if (chosen.length && (!dest || dest <= day || !target.validity.valid))
-          throw Error("Выберите дату после " + day);
+          throw Error("Choose a date after " + day);
         let count = 0;
         await this.refresh(async () => {
           await this.scan();
@@ -883,12 +885,12 @@ export default class DayBrief extends Plugin {
             )
           )
             throw Error(
-              "Одно из выбранных дел уже было на этой дате. Выберите другую дату или снимите отметку с этого дела.",
+              "A selected task already appears on that date. Choose another date or uncheck the task.",
             );
           const copies = transfer(this.rows, chosen, dest);
           if (copies.length !== chosen.length)
             throw Error(
-              "Список дел изменился. Откройте завершение дня заново.",
+              "The task list has changed. Reopen the end-of-day review.",
             );
           if (copies.length) await this.patch(dest, (md) => append(md, copies));
           count = copies.length;
@@ -899,7 +901,7 @@ export default class DayBrief extends Plugin {
           );
         });
         m.close();
-        new Notice("День завершён · Перенесено дел: " + count);
+        new Notice("Workday closed · Tasks carried over: " + count);
       },
       "mod-cta",
     );
@@ -992,14 +994,14 @@ class Journal extends ItemView {
     const entry = this.plugin.rows.find((x) => x.day === day && x.id === id);
     if (!entry) {
       new Notice(
-        "Не удалось найти запись за " +
+        "Could not find the entry for " +
           day +
-          ". Возможно, её удалили или переместили.",
+          ". It may have been moved or deleted.",
       );
       return;
     }
     if (this.hasDraft()) {
-      new Notice("Сначала сохраните запись или очистите поле");
+      new Notice("Save your entry or clear the field first.");
       return;
     }
     if (this.status && this.status !== entry.k + 1) this.status = 0;
@@ -1011,15 +1013,15 @@ class Journal extends ItemView {
   }
   navigate(day: string, summary: boolean) {
     if (this.captureInput?.value.trim()) {
-      new Notice("Сначала сохраните запись или очистите поле");
+      new Notice("Save your entry or clear the field first.");
       return;
     }
     if (this.draft && this.draft.value !== this.generated) {
-      const m = modal(this.app, "В отчёте есть правки");
+      const m = modal(this.app, "Unsaved report changes");
       m.contentEl.createDiv({
-        text: "Перед переходом можно вернуться и сохранить текст в Markdown.",
+        text: "Close this dialog to save your report as Markdown before leaving.",
       });
-      button(row(m.contentEl), "Перейти без сохранения", () => {
+      button(row(m.contentEl), "Leave without saving", () => {
         m.close();
         this.draft = undefined;
         this.navigate(day, summary);
@@ -1049,14 +1051,14 @@ class Journal extends ItemView {
     if (inSide) {
       button(
         top,
-        "Предыдущий день",
+        "Previous day",
         () => this.navigate(plus(this.day, -1), this.summary),
         "wl-icon",
         "chevron-left",
       );
       this.heading = button(
         top,
-        "Показать или скрыть календарь",
+        "Show or hide calendar",
         () => {
           this.calendarOpen = !this.calendarOpen;
           line.hidden = this.calendar!.hidden = !this.calendarOpen;
@@ -1065,14 +1067,14 @@ class Journal extends ItemView {
       );
       button(
         top,
-        "Следующий день",
+        "Next day",
         () => this.navigate(plus(this.day, 1), this.summary),
         "wl-icon",
         "chevron-right",
       );
       button(
         top,
-        this.summary ? "Журнал" : "Отчёт",
+        this.summary ? "Journal" : "Report",
         () => this.navigate(this.day, !this.summary),
         "wl-push db-switch",
       );
@@ -1083,7 +1085,7 @@ class Journal extends ItemView {
     }
     button(
       top,
-      inSide ? "Открыть во вкладке" : "Открыть на боковой панели",
+      inSide ? "Open in main tab" : "Open in sidebar",
       () =>
         this.plugin.show(
           this.summary,
@@ -1101,13 +1103,13 @@ class Journal extends ItemView {
       const tabs = row(top, "wl-tabs wl-push");
       button(
         tabs,
-        "Журнал",
+        "Journal",
         () => this.navigate(this.day, false),
         this.summary ? "" : "wl-active",
       );
       button(
         tabs,
-        "Отчёт",
+        "Report",
         () => this.navigate(this.day, true),
         this.summary ? "wl-active" : "",
       );
@@ -1115,20 +1117,20 @@ class Journal extends ItemView {
     const line = inSide ? row(root) : row(top, "db-week-nav");
     button(
       line,
-      "Назад на неделю",
+      "Previous week",
       () => this.navigate(plus(this.day, -7), this.summary),
       "wl-push",
       "chevron-left",
     );
-    button(line, "Сегодня", () => this.navigate(iso(), this.summary));
+    button(line, "Today", () => this.navigate(iso(), this.summary));
     button(
       line,
-      "Вперёд на неделю",
+      "Next week",
       () => this.navigate(plus(this.day, 7), this.summary),
       "",
       "chevron-right",
     );
-    const d = field(line, "Перейти к дате", this.day, "date");
+    const d = field(line, "Go to date", this.day, "date");
     d.onchange = () => {
       if (d.value) this.navigate(d.value, this.summary);
       d.value = this.day;
@@ -1144,7 +1146,7 @@ class Journal extends ItemView {
     if (!this.heading || !this.calendar) return;
     const selected = this.day;
     const label = this.side
-      ? date(selected).toLocaleDateString("ru-RU", {
+      ? date(selected).toLocaleDateString("en-GB", {
           day: "numeric",
           month: "short",
           ...(selected.slice(0, 4) !== iso().slice(0, 4)
@@ -1153,7 +1155,7 @@ class Journal extends ItemView {
         })
       : pretty(selected);
     this.heading.setText(
-      (selected === iso() ? "Сегодня, " : "") +
+      (selected === iso() ? "Today, " : "") +
         label +
         (this.plugin.finished.has(selected) ? " ✓" : "") +
         (this.side ? " ▾" : ""),
@@ -1169,7 +1171,9 @@ class Journal extends ItemView {
         day === selected ? "wl-selected" : "",
       );
       b.empty();
-      b.createSpan({ text: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"][i] });
+      b.createSpan({
+        text: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i],
+      });
       b.createEl("strong", { text: String(date(day).getDate()) });
       const dots = b.createDiv({ cls: "wl-dots" });
       for (const k of new Set(
@@ -1185,7 +1189,7 @@ class Journal extends ItemView {
       this.day,
       (work) => {
         if (this.categoryFilter && this.categoryFilter !== (work ? 2 : 1))
-          new Notice("Запись сохранена и скрыта фильтром категории");
+          new Notice("Entry saved. The current category filter hides it.");
         const p =
           this.body?.querySelector<HTMLInputElement>(".wl-project")?.value ||
           "";
@@ -1208,7 +1212,7 @@ class Journal extends ItemView {
       : row(bar, "db-filters");
     const search = field(
       this.side ? filters : bar,
-      "Поиск по всем дням",
+      "Search all days",
       this.query,
       "search",
     );
@@ -1222,7 +1226,7 @@ class Journal extends ItemView {
       );
       button(
         bar,
-        "Поиск и фильтры",
+        "Search and filters",
         () => {
           filters.hidden = !filters.hidden;
           if (!filters.hidden) search.focus();
@@ -1233,9 +1237,9 @@ class Journal extends ItemView {
     }
     const categories = select(
       filters,
-      ["Все записи", "Личные", "Рабочие"],
+      ["All entries", "Personal", "Work"],
       this.categoryFilter,
-      "Категория записей",
+      "Filter by category",
       (i) => {
         this.categoryFilter = i;
         this.refreshList?.();
@@ -1245,38 +1249,38 @@ class Journal extends ItemView {
     categories.hidden = !this.plugin.settings.showCategories;
     const filter = select(
       filters,
-      ["Все статусы", ...types],
+      ["All statuses", ...types],
       this.status,
-      "Статус",
+      "Status",
       (i) => {
         this.status = i;
         this.refreshList?.();
       },
     );
-    const project = select(filters, [], 0, "Проект");
+    const project = select(filters, [], 0, "Project");
     const list = root.createDiv({ cls: "wl-list" });
     const bottom = this.side ? bar : row(root);
     button(
       bottom,
-      "Открыть Markdown",
+      "Open Markdown",
       async () => {
         const f = this.app.vault.getAbstractFileByPath(
           this.plugin.journalPath(this.day),
         );
         if (f instanceof TFile)
           await this.app.workspace.getLeaf("tab").openFile(f);
-        else new Notice("Добавьте первую запись за этот день");
+        else new Notice("Add an entry for this day first.");
       },
       this.side ? "wl-icon" : "",
       this.side ? "file-text" : "",
     );
     const finish = button(
       bottom,
-      "Завершить рабочий день",
+      "End workday",
       () => this.plugin.finish(this.day),
       this.side ? "db-finish" : "mod-cta wl-push",
     );
-    if (this.side) finish.setText("Завершить день");
+    if (this.side) finish.setText("End day");
     search.oninput = () => {
       this.query = search.value;
       this.refreshList?.();
@@ -1289,7 +1293,7 @@ class Journal extends ItemView {
       if (!ps.includes(this.project)) this.project = "";
       project.empty();
       ps.forEach((p, i) =>
-        project.createEl("option", { text: i ? p : "Все проекты" }),
+        project.createEl("option", { text: i ? p : "All projects" }),
       );
       project.selectedIndex = ps.indexOf(this.project);
       project.onchange = () => {
@@ -1310,10 +1314,10 @@ class Journal extends ItemView {
         .sort((x, y) => (y.day + y.time).localeCompare(x.day + x.time));
       count.setText(
         (this.categoryFilter
-          ? ["", "Личные", "Рабочие"][this.categoryFilter]
+          ? ["", "Personal", "Work"][this.categoryFilter]
           : q || this.status || this.project
-            ? "Найдено"
-            : "Записи") +
+            ? "Matches"
+            : "Entries") +
           " · " +
           rows.length,
       );
@@ -1323,8 +1327,8 @@ class Journal extends ItemView {
           cls: "wl-empty",
           text:
             q || this.categoryFilter || filter.selectedIndex || this.project
-              ? "Нет совпадений"
-              : "Запиши первый результат дня",
+              ? "No matches"
+              : "Add your first entry for this day",
         });
       const next = new Map<string, string>();
       for (const x of all) if (x.from) next.set(x.id + x.from, x.day);
@@ -1335,7 +1339,7 @@ class Journal extends ItemView {
         if (this.target?.id === x.id && this.target.day === x.day)
           targetItem = item;
 
-        const kind = select(item, types, x.k, "Изменить статус", async (k) => {
+        const kind = select(item, types, x.k, "Change status", async (k) => {
           await this.plugin.change(x, { ...x, k });
         });
         kind.className = "wl-status wl-k" + x.k;
@@ -1350,24 +1354,24 @@ class Journal extends ItemView {
         if (from) {
           const back = button(
             info,
-            "↪ Из " + from,
+            "↪ From " + from,
             () => this.jump(from, x.id),
             "db-from",
           );
-          back.setAttribute("title", "Перейти к исходной записи за " + from);
+          back.setAttribute("title", "Go to the original entry for " + from);
         }
         const visibility = select(
           info,
-          ["Личное", "Рабочее"],
+          ["Personal", "Work"],
           Number(x.share),
-          "Изменить категорию записи",
+          "Change entry category",
           async (i) => {
             if ((i === 1) === x.share) return;
             await this.plugin.change(x, { ...x, share: i === 1 });
             new Notice(
               i
-                ? "Рабочее · включено в отчёты"
-                : "Личное · исключено из отчётов",
+                ? "Work · Included in reports"
+                : "Personal · Excluded from reports",
               1400,
             );
           },
@@ -1378,30 +1382,32 @@ class Journal extends ItemView {
           "db-visibility " + (x.share ? "db-work" : "db-private");
         visibility.setAttribute(
           "title",
-          x.share ? "Рабочее · входит в отчёт" : "Личное · не входит в отчёт",
+          x.share
+            ? "Work · Included in reports"
+            : "Personal · Excluded from reports",
         );
         const tools = item.createDiv({ cls: "db-tools" });
         const actions = tools.createDiv({ cls: "db-edit" });
         if (!dest) {
           button(
             actions,
-            "Изменить",
+            "Edit",
             () => this.plugin.quick("", x),
             "wl-icon",
             "pencil",
           );
           button(
             actions,
-            "Перенести на другую дату",
+            "Move to another date",
             () => this.plugin.chooseMove(x),
             "wl-icon",
             "calendar-clock",
           );
           button(
             actions,
-            "Удалить",
+            "Delete",
             () => {
-              const m = modal(this.app, "Удалить запись?");
+              const m = modal(this.app, "Delete entry?");
               noteText(
                 m.contentEl,
                 x.t,
@@ -1410,7 +1416,7 @@ class Journal extends ItemView {
               );
               button(
                 row(m.contentEl),
-                "Удалить",
+                "Delete",
                 async () => {
                   await this.plugin.change(x);
                   m.close();
@@ -1427,7 +1433,7 @@ class Journal extends ItemView {
           tools.createSpan({
             cls: "wl-time",
             text: x.time,
-            attr: { title: "Время записи" },
+            attr: { title: "Entry time" },
           });
         if (dest)
           button(info, "→ " + dest, () => this.jump(dest, x.id), "db-next");
@@ -1451,26 +1457,24 @@ class Journal extends ItemView {
       preview = root.createDiv();
     const range = select(
       bar,
-      ["День", "Неделя", "Месяц", "Свой период"],
+      ["Day", "Week", "Month", "Custom range"],
       this.range,
-      "Период",
+      "Period",
     );
-    const project = select(bar, [], 0, "Проект");
-    const a = field(dates, "Начало периода", this.a || this.day, "date"),
-      b = field(dates, "Конец периода", this.b || this.day, "date");
+    const project = select(bar, [], 0, "Project");
+    const a = field(dates, "Start date", this.a || this.day, "date"),
+      b = field(dates, "End date", this.b || this.day, "date");
     const hint = root.createDiv({ cls: "wl-hint" });
     const refresh = () => {
       const ps = ["", ...projects(this.plugin.rows)];
       project.empty();
       ps.forEach((p, i) =>
-        project.createEl("option", { text: i ? p : "Все проекты" }),
+        project.createEl("option", { text: i ? p : "All projects" }),
       );
       if (!ps.includes(this.periodProject)) this.periodProject = "";
       project.selectedIndex = Math.max(0, ps.indexOf(this.periodProject));
       if (this.draft && this.draft.value !== this.generated) {
-        hint.setText(
-          "Текст изменён вручную. Сохраните отчёт перед сменой фильтров.",
-        );
+        hint.setText("Save your edits before changing filters.");
         range.selectedIndex = this.range;
         a.value = this.a;
         b.value = this.b;
@@ -1486,7 +1490,7 @@ class Journal extends ItemView {
       preview.empty();
       if (!start || !end || start > end) {
         this.draft = undefined;
-        hint.setText("Укажите корректный период.");
+        hint.setText("Choose a valid date range.");
         return;
       }
       this.generated = report(this.plugin.rows, start, end, this.periodProject);
@@ -1497,19 +1501,19 @@ class Journal extends ItemView {
         end,
         (text) => {
           this.generated = text;
-          hint.setText("Отчёт сохранён. Можно сменить период.");
+          hint.setText("Report saved. You can now change the period.");
         },
       );
       hint.setText(
-        "Включены только отмеченные записи. Для перенесённых дел учитывается последний статус за период.",
+        "Only work entries are included. Carried tasks use their latest status in the selected period.",
       );
     };
-    button(bar, "Пересобрать", () => {
+    button(bar, "Regenerate", () => {
       if (this.draft && this.draft.value !== this.generated) {
-        const confirm = modal(this.app, "Сбросить ручные правки отчёта?");
+        const confirm = modal(this.app, "Discard your changes to the report?");
         button(
           row(confirm.contentEl),
-          "Пересобрать из журнала",
+          "Regenerate from journal",
           () => {
             confirm.close();
             this.draft = undefined;
