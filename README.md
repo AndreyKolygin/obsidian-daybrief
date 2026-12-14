@@ -2,7 +2,11 @@
 
 [Руководство на русском](README.ru.md) · [Download the latest release](https://github.com/AndreyKolygin/obsidian-daybrief/releases/latest)
 
-DayBrief turns a daily work journal into editable Markdown reports in Obsidian. The interface and generated report headings are in English. Requires Obsidian 1.13.0 or later.
+Log work as it happens, carry unfinished tasks forward and turn the week’s entries into a Markdown report. Mark personal reminders as **Personal** to keep them out of generated reports.
+
+[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.10.0](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.10.0)
+
+Requires Obsidian 1.13.0 or later. The interface and report headings are in English.
 
 ![DayBrief journal with a quick entry, week navigation, project filters and task statuses](docs/screenshots/journal-en.jpg)
 
@@ -25,11 +29,31 @@ For a compact view, go to **Settings → DayBrief → Journal → Open journal i
 
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
+## Format an entry
+
+Select text and use the toolbar for emphasis, highlights, links, lists, quotes or code. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link. Markdown checkboxes inside an entry are read-only.
+
+Use the eye button to toggle **Live Preview**. It starts off and remembers your choice. The preview stays below the editor while you type.
+
+![Markdown source, formatting toolbar and live preview of a launch checklist](docs/screenshots/format-en.jpg)
+
+## Recover a draft
+
+Open **Drafts** next to **Report**. The counter shows the drafts saved on this device for the current vault. **Edit** changes the draft text, **Restore** opens it in an editor and **Delete** asks for confirmation.
+
+By default, DayBrief saves after 500 ms of inactivity and when you leave an editor. The main tab, sidebars and quick entry keep separate drafts by date. Report drafts use the selected period and project. Changes to an existing journal entry require confirmation before recovery.
+
+![Drafts for a sidebar entry, a daily report and an edited journal entry](docs/screenshots/drafts-en.jpg)
+
 ## Close the workday
 
-Reschedule an entry directly or use **End workday** to review unfinished tasks together. Follow the date links to trace an item across days.
+Use the calendar icon to reschedule one entry, or open **End workday** to review the day.
 
-![End-of-day review with three tasks selected for tomorrow and an editable report](docs/screenshots/close-en.jpg)
+1. In **Carry over**, select unfinished tasks and choose a date. The footer shows how many will move.
+2. Check **Done** for completed entries. Open **Report** to edit, copy or save a daily summary.
+3. Select **End day** to carry the selected tasks forward. Original entries stay in the journal with links between dates. Saving the report is a separate action.
+
+![End workday with three selected tasks, status labels and a destination date](docs/screenshots/close-en.jpg)
 
 ## Prepare a report
 
@@ -41,19 +65,27 @@ Use **Prepare report** to choose a day, week, month or custom range and optional
 
 Under **Settings → DayBrief → New entries**, choose **Personal**, **Work** or **By entry type**. The last option lets you choose which types count as work under **Reports**. You can hide the category controls and keep your defaults.
 
-![English settings for storage, sidebar placement, new entries, reports and weekend handling](docs/screenshots/settings.jpg)
+**Formatting** controls rendering, toolbar visibility and Live Preview. Under **Drafts**, choose automatic saving and recovery, set retention to 1, 7 or 30 days or forever, or clear local drafts. The default is 7 days.
+
+![Settings for Markdown rendering, Live Preview and local draft retention](docs/screenshots/settings.jpg)
 
 The screenshots show a demo journal in a browser preview using DayBrief and Obsidian styles. The settings preview uses the plugin’s setting definitions. Appearance varies by theme and device.
 
 ## Storage and privacy
 
-DayBrief 0.9.4 reads both Russian and English status labels. New and edited entries use English labels. Opening an older journal leaves existing files untouched.
+Drafts use Obsidian’s vault-specific local storage on the current device. They do not sync with your Markdown files. Save important entries and reports before switching devices.
+
+DayBrief reads both Russian and English status labels. New and edited entries use English labels. Opening an older journal leaves existing files untouched.
 
 Daily files live in `DayBrief/YYYY/MM/YYYY-MM-DD.md` and reports in `DayBrief/Reports/`. Personal entries are plain text in the same files as work entries. Anyone with access to the files can read them. Vault sync applies as usual. No analytics or external service is required.
 
 When editing files by hand, preserve the entry timestamps, indentation and trailing HTML comments used for task IDs and report settings. The default folder also reads legacy Worklog journals when a DayBrief file is missing for a date. In settings, preview the files to move before changing folders, or start a separate journal and leave the old files in place.
 
-## Manual installation
+## Installation
+
+In **Settings → Community plugins → Browse**, search for **DayBrief**, then install and enable it.
+
+### Manual installation
 
 1. Create `.obsidian/plugins/daybrief/` inside your vault.
 2. Copy `main.js`, `manifest.json` and `styles.css` from the same GitHub release into that folder.

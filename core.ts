@@ -324,7 +324,14 @@ export function report(rows: Row[], a: string, b: string, project = "") {
         ...group.map(
           (x) =>
             "- " +
-            (x.p && !project ? "**" + x.p + "** – " : "") +
+            (x.p && !project
+              ? "**" +
+                x.p +
+                "**" +
+                (/^(?:[-*+] |\d+[.)] |>|#{1,6} |`{3}|~{3})/.test(x.t)
+                  ? "\n  "
+                  : " – ")
+              : "") +
             markdownBody(x.t),
         ),
       );

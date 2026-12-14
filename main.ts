@@ -1,3 +1,5 @@
+import { Drafts, Draft } from "./drafts";
+import { attachEditor, renderMarkdown } from "./markdown";
 import { wikiPicker } from "./wiki";
 import { planChange, commitChange, folderName, Mode, Plan } from "./migration";
 import { defaults, PreferencesTab, Place, nextDay, include } from "./settings";
@@ -37,6 +39,8 @@ import {
 const VIEW = "daybrief-journal";
 const daily = /(?:^|\/)(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})\.md$/;
 const closed = "<!-- daybrief:closed -->";
+const entryTips =
+  "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   Shift+Enter – new line";
 const pretty = (s: string) =>
   date(s).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -109,21 +113,23 @@ function field(el: Box, label: string, value = "", type = "text") {
   input.value = value;
   return input;
 }
-function check(el: Box, label: string, on: boolean) {
-  const l = el.createEl("label", { cls: "wl-check" });
-  const c = l.createEl("input", { type: "checkbox" });
-  c.checked = on;
-  l.createSpan({ text: label });
-  return c;
-}
 function projects(rows: Row[]) {
   return [...new Set(rows.map((x) => x.p).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "en"),
   );
 }
-function noteText(el: Box, text: string, app: App, source: string) {
+function noteText(el: Box, text: string, plugin: DayBrief, source: string) {
+  const app = plugin.app;
   const parts = linkParts(text);
   const box = el.createDiv({ cls: "db-note" });
+  if (
+    plugin.settings.renderMarkdown &&
+    /[\n*_`~=#>]|^\s*(?:[-+] |\d+[.)] )/.test(text)
+  ) {
+    box.setText(text);
+    void renderMarkdown(app, box, text, source, plugin.settings.compactLists);
+    return;
+  }
   if (parts.length === 1 && !parts[0].href && !parts[0].wiki) {
     box.setText(text);
     return;
@@ -176,6 +182,203 @@ export default class DayBrief extends Plugin {
   private chain: Promise<unknown> = Promise.resolve();
   private timer?: number;
   private live = true;
+  drafts!: Drafts;
+  openDrafts() {
+    this.drafts.flushAll();
+    const m = modal(this.app, "Drafts");
+    const list = m.contentEl.createDiv({ cls: "db-draft-list" });
+    const draw = () => {
+      const rows = this.drafts.list();
+      list.empty();
+      m.setTitle("Drafts · " + rows.length);
+      if (!rows.length)
+        list.createDiv({ cls: "wl-muted", text: "No drafts on this device." });
+      for (const r of rows) {
+        const [root, day, kind, target, place, project] = JSON.parse(
+          r.key,
+        ) as string[];
+        const isReport = day === "report";
+        const dateLabel = isReport
+          ? kind === target
+            ? kind
+            : kind + " – " + target
+          : day;
+        const type = isReport
+          ? "Report"
+          : kind === "edit"
+            ? "Entry edit"
+            : "New entry";
+        const area = isReport ? place : kind === "new" ? target : "";
+        const labels: Record<string, string> = {
+          main: "Main tab",
+          quick: "Quick entry",
+          left: "Left sidebar",
+          right: "Right sidebar",
+          sidebar: "Sidebar",
+          "end-day": "End of day",
+        };
+        const card = list.createDiv({ cls: "db-draft-card" });
+        card.createEl("strong", { text: type + " · " + dateLabel });
+        const meta = [
+          labels[area],
+          isReport ? project : r.value.project,
+          isReport ? "" : r.value.work ? "Work" : "Personal",
+          root === storageRoot(this.settings.root) ? "" : root || "/",
+        ];
+        card.createDiv({
+          cls: "wl-muted",
+          text: meta.filter(Boolean).join(" · "),
+        });
+        card.createDiv({
+          cls: "db-draft-excerpt",
+          text: r.value.text || "Empty text",
+        });
+        const actions = row(card, "db-draft-buttons");
+        actions.createSpan({
+          cls: "wl-muted",
+          text: new Date(r.time).toLocaleString("en-GB", {
+            day: "numeric",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        });
+        button(actions, "Edit", () => {
+          const edit = modal(this.app, "Edit draft · " + dateLabel);
+          const area = edit.contentEl.createEl("textarea", {
+            cls: "wl-draft",
+            attr: { "aria-label": "Draft text" },
+          });
+          area.value = r.value.text;
+          const controls = row(edit.contentEl);
+          button(
+            controls,
+            "Save draft",
+            () => {
+              this.drafts.edit(r, area.value);
+              edit.close();
+              draw();
+            },
+            "mod-cta",
+          );
+          button(controls, "Cancel", () => edit.close());
+          edit.open();
+          area.focus();
+        });
+        button(
+          actions,
+          "Restore",
+          async () => {
+            const input = this.drafts.activate(r);
+            if (input) {
+              const leaf = this.app.workspace
+                .getLeavesOfType(VIEW)
+                .find((l) => l.view instanceof Journal && l.view.owns(input));
+              m.close();
+              if (leaf) await this.app.workspace.revealLeaf(leaf);
+              this.editFields.get(input)?.();
+              return;
+            }
+            const current = root === storageRoot(this.settings.root);
+            const original =
+              current && kind === "edit" && !isReport
+                ? this.rows.find((x) => x.day === day && x.id === target)
+                : undefined;
+            const open = () => {
+              const restored = modal(this.app, type + " · " + dateLabel);
+              const field = isReport
+                ? this.preview(
+                    restored.contentEl,
+                    report(this.rows, kind, target, project || ""),
+                    kind,
+                    target,
+                    undefined,
+                    [place, project || ""],
+                    r,
+                  )
+                : this.capture(
+                    restored.contentEl,
+                    day,
+                    () => restored.close(),
+                    original,
+                    "",
+                    false,
+                    "quick",
+                    undefined,
+                    r,
+                  );
+              restored.onClose = () => this.drafts.close(field);
+              m.close();
+              restored.open();
+              if (!isReport) field.focus();
+            };
+            if (!current || (!isReport && kind === "edit" && !original)) {
+              const confirm = modal(this.app, "Restore as a copy?");
+              confirm.contentEl.createDiv({
+                text: "The original folder or entry is unavailable in the current journal. Open a copy here? Nothing is written to the journal until you save.",
+              });
+              button(
+                confirm.contentEl,
+                "Open copy",
+                () => {
+                  confirm.close();
+                  open();
+                },
+                "mod-cta",
+              );
+              button(confirm.contentEl, "Cancel", () => confirm.close());
+              confirm.open();
+            } else open();
+          },
+          "mod-cta",
+        );
+        button(actions, "Delete", () => {
+          const confirm = modal(this.app, "Delete draft?");
+          confirm.contentEl.createDiv({
+            text: "Discard this draft and its open edits? Saved entries and reports will stay unchanged.",
+          });
+          confirm.contentEl.createDiv({
+            cls: "db-draft-excerpt",
+            text: r.value.text,
+          });
+          const bar = row(confirm.contentEl);
+          button(
+            bar,
+            "Delete draft",
+            () => {
+              this.drafts.delete(r);
+              confirm.close();
+              draw();
+            },
+            "mod-warning",
+          );
+          button(bar, "Cancel", () => confirm.close());
+          confirm.open();
+        });
+      }
+    };
+    draw();
+    m.open();
+  }
+
+  clearDrafts() {
+    const m = modal(this.app, "Clear all local drafts?");
+    m.contentEl.createDiv({
+      text: "This deletes saved drafts for this vault on this device. Open editors keep their current text.",
+    });
+    button(
+      m.contentEl,
+      "Clear all drafts",
+      () => {
+        this.drafts.clear();
+        m.close();
+        new Notice("Local drafts cleared");
+      },
+      "mod-warning",
+    );
+    button(m.contentEl, "Cancel", () => m.close());
+    m.open();
+  }
   async onload() {
     this.live = true;
     this.settings = {
@@ -183,6 +386,22 @@ export default class DayBrief extends Plugin {
       ...((await this.loadData()) as Partial<typeof defaults> | null),
     };
     this.settings.root ??= defaults.root;
+    this.drafts = new Drafts(
+      this.app,
+      () => this.settings,
+      (count) => {
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
+          if (leaf.view instanceof Journal) leaf.view.updateDraftCount(count);
+        }
+      },
+    );
+    this.drafts.prune();
+    this.registerDomEvent(window, "pagehide", () => this.drafts.flushAll());
+    this.registerDomEvent(window, "blur", () => this.drafts.flushAll());
+    const doc = activeDocument;
+    this.registerDomEvent(doc, "visibilitychange", () => {
+      if (doc.hidden) this.drafts.flushAll();
+    });
     this.addSettingTab(new PreferencesTab(this.app, this));
     this.registerView(VIEW, (l) => new Journal(l, this));
     this.addRibbonIcon("notebook-pen", "DayBrief", () =>
@@ -259,6 +478,7 @@ export default class DayBrief extends Plugin {
     });
   }
   onunload() {
+    this.drafts.stop();
     this.live = false;
     window.clearTimeout(this.timer);
   }
@@ -524,10 +744,15 @@ export default class DayBrief extends Plugin {
       () => m.close(),
       x,
       text,
+      false,
+      "quick",
     );
+    m.onClose = () => this.drafts.close(input);
     m.open();
     input.focus();
   }
+  readonly previewUpdates = new WeakMap<HTMLTextAreaElement, () => void>();
+  readonly editFields = new WeakMap<HTMLTextAreaElement, () => void>();
   readonly captureUpdates = new WeakMap<HTMLTextAreaElement, () => void>();
   capture(
     root: Box,
@@ -536,6 +761,9 @@ export default class DayBrief extends Plugin {
     x?: Row,
     text = "",
     compact = false,
+    place = "main",
+    initialProject = this.settings.project,
+    selected?: Draft,
   ) {
     const form = root.createDiv({ cls: "wl-capture" });
     const input = form.createEl("textarea", {
@@ -547,6 +775,23 @@ export default class DayBrief extends Plugin {
       },
     });
     input.value = x?.t ?? text.replace(/\r\n?/g, "\n");
+    const { edit, refresh } = attachEditor(
+      this.app,
+      form,
+      input,
+      this.settings,
+      this.journalPath(day),
+      false,
+      () => {
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
+          if (leaf.view instanceof Journal) leaf.view.syncPreview(input);
+        }
+        void this.saveSettings().catch(fail);
+      },
+      (s) => parseInput(s, 0, "").t,
+    );
+    this.editFields.set(input, edit);
+    this.previewUpdates.set(input, refresh);
     const suggest = wikiPicker(
       this.app,
       form,
@@ -554,6 +799,7 @@ export default class DayBrief extends Plugin {
       () => this.journalPath(day),
       sync,
     );
+    let draft: ReturnType<Drafts["bind"]> | undefined;
     const bar = row(form, "wl-controls");
     const kind = select(
       bar,
@@ -564,10 +810,11 @@ export default class DayBrief extends Plugin {
         chosen = i;
         input.value = input.value.replace(/^([+!@?>])\s+/, "");
         sync();
-        input.focus();
+        draft?.change();
+        edit();
       },
     );
-    const project = field(bar, "+ Project", x?.p ?? this.settings.project);
+    const project = field(bar, "+ Project", x?.p ?? initialProject);
     project.addClass("wl-project");
     const list = form.createEl("datalist");
     list.id = "wl-" + crypto.randomUUID();
@@ -590,6 +837,7 @@ export default class DayBrief extends Plugin {
       const b = button(group, name, () => {
         manual = i === 1;
         sync();
+        draft?.change();
       });
       b.setAttribute(
         "title",
@@ -619,6 +867,25 @@ export default class DayBrief extends Plugin {
     }
     this.captureUpdates.set(input, sync);
     sync();
+    draft = this.drafts.bind(
+      input,
+      form,
+      [storageRoot(prefs.root), day, ...(x ? ["edit", x.id] : ["new", place])],
+      () => ({ text: input.value, kind: chosen, project: project.value, work }),
+      (v) => {
+        input.value = v.text;
+        chosen = v.kind ?? Number(prefs.kind);
+        project.value = v.project ?? "";
+        manual = v.work;
+        sync();
+        refresh();
+      },
+      !!x,
+      !!text && !x,
+      selected,
+    );
+    project.addEventListener("input", draft.change);
+    project.addEventListener("blur", draft.flush);
     const save = button(
       compact ? form : bar,
       x ? "Save" : "Log ↵",
@@ -629,7 +896,7 @@ export default class DayBrief extends Plugin {
           project.value,
         );
         if (!parsed.t) {
-          input.focus();
+          edit();
           return;
         }
         const item: Row = {
@@ -647,6 +914,8 @@ export default class DayBrief extends Plugin {
             await this.refresh(() =>
               this.patch(day, (md) => append(md, [item])),
             );
+          draft?.saved();
+          this.drafts.close(input);
           input.value = "";
           chosen = Number(prefs.kind);
           manual = undefined;
@@ -655,7 +924,7 @@ export default class DayBrief extends Plugin {
           if (!compact) new Notice("DayBrief · Entry saved", 1400);
         } finally {
           input.readOnly = false;
-          input.focus();
+          edit();
         }
       },
       "mod-cta wl-push",
@@ -674,25 +943,8 @@ export default class DayBrief extends Plugin {
           save.click();
         }
       };
-    if (this.settings.hints) {
-      const hint = form.createDiv({
-        cls: "wl-hint",
-        text: "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   Shift+Enter – new line",
-      });
-      if (compact) {
-        hint.hidden = true;
-        button(
-          bar,
-          "Shortcuts",
-          () => {
-            hint.hidden = !hint.hidden;
-            input.focus();
-          },
-          "wl-icon wl-help",
-          "circle-help",
-        );
-      }
-    }
+    if (!compact && this.settings.hints)
+      form.createDiv({ cls: "wl-hint", text: entryTips });
     return input;
   }
   preview(
@@ -701,8 +953,13 @@ export default class DayBrief extends Plugin {
     a: string,
     b: string,
     saved?: (text: string) => void,
+    scope: string[] = ["end-day"],
+    selected?: Draft,
   ) {
-    const area = root.createEl("textarea", {
+    const reportActions =
+      scope[0] === "end-day" ? row(root, "db-end-export") : undefined;
+    const editor = root.createDiv({ cls: "db-report-editor" });
+    const area = editor.createEl("textarea", {
       cls: "wl-draft",
       attr: {
         "aria-label": "Report text",
@@ -710,14 +967,45 @@ export default class DayBrief extends Plugin {
       },
     });
     area.value = body;
-    const actions = row(root);
+    let updateReport: (() => void) | undefined;
+    const draft = this.drafts.bind(
+      area,
+      editor,
+      [storageRoot(this.settings.root), "report", a, b, ...scope],
+      () => ({ text: area.value }),
+      (v) => {
+        area.value = v.text;
+        updateReport?.();
+      },
+      false,
+      false,
+      selected,
+    );
+    const { edit, show } = attachEditor(
+      this.app,
+      editor,
+      area,
+      this.settings,
+      this.journalPath(a),
+      true,
+    );
+    this.editFields.set(area, edit);
+    updateReport = () => {
+      if (!area.value.trim()) {
+        edit();
+        return;
+      }
+      area.hidden = false;
+      show();
+    };
+    const actions = reportActions ?? row(root);
     button(actions, "Copy", async () => {
       if (!area.value.trim()) return;
       try {
         await navigator.clipboard.writeText(area.value);
         new Notice("Report copied");
       } catch {
-        area.focus();
+        edit();
         area.select();
         new Notice("Copy the selected text manually.");
       }
@@ -734,6 +1022,7 @@ export default class DayBrief extends Plugin {
         path = base + " (" + n++ + ").md";
       const snapshot = area.value;
       await this.app.vault.create(path, snapshot);
+      if (snapshot === area.value) draft.saved();
       saved?.(snapshot);
       new Notice("Saved · " + path);
     });
@@ -761,7 +1050,7 @@ export default class DayBrief extends Plugin {
       text: [pretty(x.day), types[x.k], x.p].filter(Boolean).join(" · "),
     });
     const preview = el.createDiv({ cls: "db-move-preview" });
-    noteText(preview, x.t, this.app, this.journalPath(x.day));
+    noteText(preview, x.t, this, this.journalPath(x.day));
     const fieldLabel = el.createEl("label", { cls: "db-destination" });
     fieldLabel.createSpan({ text: "New date" });
     const today = iso();
@@ -836,40 +1125,153 @@ export default class DayBrief extends Plugin {
       current = new Set(latest(this.rows));
     const tasks = rows.filter((x) => openTask(x.k) && current.has(x));
     const done = rows.filter((x) => x.k === 0);
-    el.createEl("h4", { text: "Done · " + done.length });
-    for (const x of done)
-      noteText(
-        el,
-        "✓ " + (x.p ? x.p + " · " : "") + x.t,
-        this.app,
-        this.journalPath(x.day),
-      );
-    el.createEl("h4", { text: "Carry over unfinished tasks" });
-    const choices = tasks.map((x) => ({
-      x,
-      c: check(el, types[x.k] + " · " + (x.p ? x.p + " · " : "") + x.t, true),
-    }));
-    if (!choices.length)
-      el.createDiv({
-        cls: "wl-muted",
-        text: "No unfinished tasks to carry over.",
+    m.modalEl.addClass("db-end-modal");
+    el.addClass("db-end");
+    const nav = el.createDiv({
+      cls: "db-end-nav",
+      attr: { role: "group", "aria-label": "Day review" },
+    });
+    const body = el.createDiv({ cls: "db-end-body" });
+    if (tasks.length || done.length) body.addClass("db-end-filled");
+    const sections: { trigger: HTMLButtonElement; panel: HTMLElement }[] = [];
+    function section(label: string, count: number, icon: string) {
+      const panel = body.createDiv({
+        cls: "db-end-pane",
+        attr: { role: "region", "aria-label": label },
       });
+      const trigger = button(
+        nav,
+        label,
+        () => selectPanel(panel),
+        "db-end-tab",
+        icon,
+      );
+      trigger.createSpan({ text: label });
+      trigger.createSpan({ cls: "db-end-count", text: String(count) });
+      trigger.setAttribute("aria-label", label + " (" + count + ")");
+      sections.push({ trigger, panel });
+      return panel;
+    }
+    function selectPanel(active: HTMLElement) {
+      for (const { trigger, panel } of sections) {
+        panel.hidden = panel !== active;
+        trigger.setAttribute("aria-pressed", String(!panel.hidden));
+      }
+    }
+    const carry = section("Carry over", tasks.length, "corner-down-right");
+    const completed = section("Done", done.length, "circle-check");
+    const work = latest(rows, day, day).filter((x) => x.share);
+    const daily = section("Report", work.length, "file-text");
+    const line = carry.createDiv({ cls: "db-end-tools" });
+    line.createSpan({ text: "Choose tasks to move." });
+    const toggle = button(
+      line,
+      "Deselect all",
+      () => {
+        const select = choices.some((o) => !o.c.checked);
+        for (const { c } of choices) c.checked = select;
+        update();
+      },
+      "db-end-toggle",
+    );
+    line.hidden = !tasks.length;
+    const empty = (parent: HTMLElement, text: string) => {
+      const area = parent.createDiv({ cls: "db-end-empty" });
+      setIcon(area.createSpan(), "circle-check");
+      area.createSpan({ text });
+    };
+    const entry = (parent: HTMLElement, x: Row) => {
+      const group = parent.createDiv({ cls: "db-summary wl-k" + x.k });
+      const copy = group.createDiv({ cls: "db-end-copy" });
+      noteText(copy, x.t, this, this.journalPath(x.day));
+      const meta = copy.createDiv({ cls: "db-end-meta" });
+      if (x.k) meta.createSpan({ cls: "db-end-kind", text: types[x.k] });
+      if (x.p) meta.createSpan({ text: x.p });
+      if (!x.share) meta.createSpan({ text: "Personal" });
+      if (x.time && x.time !== "00:00")
+        meta.createSpan({ cls: "db-end-time", text: x.time });
+      return group;
+    };
+    const choices = tasks.map((x) => {
+      const group = entry(carry, x);
+      const label = group.createEl("label", { cls: "wl-check" });
+      const c = label.createEl("input", {
+        type: "checkbox",
+        attr: { "aria-label": "Carry over " + x.t },
+      });
+      c.checked = true;
+      c.onchange = update;
+      group.onclick = (event) => {
+        if (
+          (event.target as HTMLElement).closest(
+            "label, input, a, button, pre",
+          ) ||
+          group.ownerDocument.getSelection()?.toString()
+        )
+          return;
+        c.click();
+      };
+      return { x, c };
+    });
+    if (!tasks.length) empty(carry, "No unfinished tasks to carry over.");
+    for (const x of done) {
+      const group = entry(completed, x);
+      setIcon(group.createSpan({ cls: "db-end-check" }), "check");
+    }
+    if (!done.length) empty(completed, "No entries marked done.");
+    daily.createDiv({
+      cls: "db-end-explain",
+      text: "Work entries only. Save separately.",
+    });
+    const reportInput = this.preview(daily, report(rows, day, day), day, day);
+    m.onClose = () => this.drafts.close(reportInput);
+    const footer = el.createDiv({ cls: "db-end-footer" });
+    const destination = footer.createDiv({ cls: "db-end-destination" });
+    const summary = destination.createDiv({
+      cls: "db-end-selection",
+      attr: { "aria-live": "polite" },
+    });
+    const dateLabel = destination.createEl("label", { cls: "db-end-date" });
+    dateLabel.createSpan({ text: "To" });
     const target = field(
-      el,
+      dateLabel,
       "Move to date",
       nextDay(day, this.settings.skipWeekend),
       "date",
     );
     target.min = plus(day, 1);
-    target.hidden = !choices.length;
-    el.createEl("h4", { text: "Daily report" });
-    this.preview(el, report(rows, day, day), day, day);
-    el.createDiv({
-      cls: "wl-hint",
-      text: "You can save the report separately. Original entries stay in the journal. Unchecked tasks stay on this date.",
+    dateLabel.hidden = !tasks.length;
+    function update() {
+      const n = choices.filter((o) => o.c.checked).length;
+      const action = n === choices.length ? "Deselect all" : "Select all";
+      toggle.setText(action);
+      toggle.setAttribute("aria-label", action);
+      toggle.setAttribute("title", action);
+      target.disabled = !n;
+      summary.setText(
+        !choices.length
+          ? "No tasks to carry over"
+          : "Carry over " + n + " of " + choices.length,
+      );
+    }
+    update();
+    selectPanel(
+      tasks.length
+        ? carry
+        : done.length
+          ? completed
+          : work.length
+            ? daily
+            : carry,
+    );
+    const actions = footer.createDiv({ cls: "db-end-actions" });
+    actions.createSpan({
+      cls: "wl-muted",
+      text: "Original entries stay in the journal.",
     });
+    button(actions, "Cancel", () => m.close());
     button(
-      el,
+      actions,
       "End day",
       async () => {
         const chosen = choices.filter((o) => o.c.checked).map((o) => o.x),
@@ -938,6 +1340,31 @@ class Journal extends ItemView {
   }
   private side = false;
   private calendarOpen = false;
+  private badge?: HTMLElement;
+  updateDraftCount(count: number) {
+    this.badge?.setText(String(count));
+  }
+  owns(input: HTMLTextAreaElement) {
+    return input === this.captureInput || input === this.draft;
+  }
+  private draftsButton(parent: Box) {
+    const b = button(
+      parent,
+      "Drafts",
+      () => this.plugin.openDrafts(),
+      "db-drafts-button",
+    );
+    b.empty();
+    b.createSpan({ text: "Drafts", cls: "db-draft-label" });
+    const icon = b.createSpan({ cls: "db-draft-icon" });
+    setIcon(icon, "files");
+    this.badge = b.createSpan({ cls: "db-draft-count" });
+    try {
+      this.updateDraftCount(this.plugin.drafts.list().length);
+    } catch {
+      this.badge.setText("?");
+    }
+  }
   hasDraft() {
     return (
       !!this.captureInput?.value.trim() ||
@@ -945,12 +1372,20 @@ class Journal extends ItemView {
     );
   }
   focusEntry() {
-    this.captureInput?.focus();
+    if (this.captureInput) this.plugin.editFields.get(this.captureInput)?.();
+  }
+  syncPreview(except?: HTMLTextAreaElement) {
+    if (this.captureInput && this.captureInput !== except)
+      this.plugin.previewUpdates.get(this.captureInput)?.();
   }
   preferencesChanged() {
+    this.syncPreview();
     if (!this.summary) this.range = Number(this.plugin.settings.range);
     if (!this.plugin.settings.showCategories) this.categoryFilter = 0;
-    if (this.summary) return;
+    if (this.summary) {
+      if (!this.hasDraft()) this.draw();
+      return;
+    }
     if (!this.captureInput?.value) this.draw();
     else {
       this.plugin.captureUpdates.get(this.captureInput)?.();
@@ -990,6 +1425,16 @@ class Journal extends ItemView {
       }, 30000),
     );
   }
+  async onClose() {
+    this.releaseDrafts();
+  }
+  private releaseDrafts() {
+    this.plugin.drafts.close(this.captureInput);
+    this.plugin.drafts.close(this.draft);
+  }
+  private canLeave() {
+    return !!this.plugin.drafts.get(this.captureInput ?? this.draft)?.flush();
+  }
   private jump(day: string, id: string) {
     const entry = this.plugin.rows.find((x) => x.day === day && x.id === id);
     if (!entry) {
@@ -1000,7 +1445,7 @@ class Journal extends ItemView {
       );
       return;
     }
-    if (this.hasDraft()) {
+    if (this.hasDraft() && !this.canLeave()) {
       new Notice("Save your entry or clear the field first.");
       return;
     }
@@ -1012,17 +1457,18 @@ class Journal extends ItemView {
     this.navigate(day, false);
   }
   navigate(day: string, summary: boolean) {
-    if (this.captureInput?.value.trim()) {
+    if (this.captureInput?.value.trim() && !this.canLeave()) {
       new Notice("Save your entry or clear the field first.");
       return;
     }
-    if (this.draft && this.draft.value !== this.generated) {
+    if (this.draft && this.draft.value !== this.generated && !this.canLeave()) {
       const m = modal(this.app, "Unsaved report changes");
       m.contentEl.createDiv({
         text: "Close this dialog to save your report as Markdown before leaving.",
       });
       button(row(m.contentEl), "Leave without saving", () => {
         m.close();
+        this.plugin.drafts.close(this.draft);
         this.draft = undefined;
         this.navigate(day, summary);
       });
@@ -1037,6 +1483,7 @@ class Journal extends ItemView {
     this.draw();
   }
   private draw() {
+    this.releaseDrafts();
     const el = this.contentEl;
     el.empty();
     this.captureInput = undefined;
@@ -1078,6 +1525,7 @@ class Journal extends ItemView {
         () => this.navigate(this.day, !this.summary),
         "wl-push db-switch",
       );
+      this.draftsButton(top);
     } else {
       const logo = top.createSpan({ cls: "wl-logo" });
       setIcon(logo, "check");
@@ -1113,6 +1561,7 @@ class Journal extends ItemView {
         () => this.navigate(this.day, true),
         this.summary ? "wl-active" : "",
       );
+      this.draftsButton(tabs);
     }
     const line = inSide ? row(root) : row(top, "db-week-nav");
     button(
@@ -1183,6 +1632,7 @@ class Journal extends ItemView {
     }
     this.refreshList?.();
   }
+  private nextProject?: string;
   private drawDay(root: Box) {
     this.captureInput = this.plugin.capture(
       root,
@@ -1196,17 +1646,40 @@ class Journal extends ItemView {
         this.query = "";
         this.status = 0;
         this.project = "";
+        this.nextProject = p;
         this.draw();
-        this.captureInput?.focus();
-        const field = this.body?.querySelector<HTMLInputElement>(".wl-project");
-        if (field) field.value = p;
+        if (this.captureInput)
+          this.plugin.editFields.get(this.captureInput)?.();
       },
       undefined,
       "",
       this.side,
+      this.side
+        ? this.leaf.getRoot() === this.app.workspace.leftSplit
+          ? "left"
+          : "right"
+        : "main",
+      this.nextProject,
     );
+    this.nextProject = undefined;
     const bar = row(root, "db-actions");
     const count = bar.createEl("strong");
+    const showTips = this.side && this.plugin.settings.hints;
+    if (showTips) {
+      const hint = root.createDiv({ cls: "wl-hint", text: entryTips });
+      hint.hidden = true;
+      const toggle = button(
+        bar,
+        "Shortcuts",
+        () => {
+          hint.hidden = !hint.hidden;
+          toggle.setAttribute("aria-expanded", String(!hint.hidden));
+        },
+        "wl-push wl-icon wl-help",
+        "circle-help",
+      );
+      toggle.setAttribute("aria-expanded", "false");
+    }
     const filters = this.side
       ? row(root, "db-filters")
       : row(bar, "db-filters");
@@ -1231,7 +1704,7 @@ class Journal extends ItemView {
           filters.hidden = !filters.hidden;
           if (!filters.hidden) search.focus();
         },
-        "wl-push wl-icon",
+        showTips ? "wl-icon" : "wl-push wl-icon",
         "search",
       );
     }
@@ -1345,21 +1818,9 @@ class Journal extends ItemView {
         kind.className = "wl-status wl-k" + x.k;
         kind.disabled = !!dest;
         const body = item.createDiv({ cls: "wl-text" });
-        noteText(body, x.t, this.app, this.plugin.journalPath(x.day));
+        noteText(body, x.t, this.plugin, this.plugin.journalPath(x.day));
         const info = item.createDiv({ cls: "wl-muted db-info" });
-        if (q)
-          button(info, x.day, () => this.navigate(x.day, false), "db-daylink");
-        if (x.p) info.createSpan({ text: x.p });
         const from = x.from;
-        if (from) {
-          const back = button(
-            info,
-            "↪ From " + from,
-            () => this.jump(from, x.id),
-            "db-from",
-          );
-          back.setAttribute("title", "Go to the original entry for " + from);
-        }
         const visibility = select(
           info,
           ["Personal", "Work"],
@@ -1386,6 +1847,20 @@ class Journal extends ItemView {
             ? "Work · Included in reports"
             : "Personal · Excluded from reports",
         );
+        if (x.p) info.createSpan({ text: x.p });
+        if (from) {
+          const back = button(
+            info,
+            "↪ From " + from,
+            () => this.jump(from, x.id),
+            "db-from",
+          );
+          back.setAttribute("title", "Go to the original entry for " + from);
+        }
+        if (dest)
+          button(info, "→ " + dest, () => this.jump(dest, x.id), "db-next");
+        if (q)
+          button(info, x.day, () => this.navigate(x.day, false), "db-daylink");
         const tools = item.createDiv({ cls: "db-tools" });
         const actions = tools.createDiv({ cls: "db-edit" });
         if (!dest) {
@@ -1411,7 +1886,7 @@ class Journal extends ItemView {
               noteText(
                 m.contentEl,
                 x.t,
-                this.app,
+                this.plugin,
                 this.plugin.journalPath(x.day),
               );
               button(
@@ -1435,8 +1910,6 @@ class Journal extends ItemView {
             text: x.time,
             attr: { title: "Entry time" },
           });
-        if (dest)
-          button(info, "→ " + dest, () => this.jump(dest, x.id), "db-next");
       }
       this.target = undefined;
       if (targetItem) {
@@ -1487,6 +1960,7 @@ class Journal extends ItemView {
       this.b = end;
       a.value = start;
       b.value = end;
+      this.plugin.drafts.close(this.draft);
       preview.empty();
       if (!start || !end || start > end) {
         this.draft = undefined;
@@ -1503,6 +1977,7 @@ class Journal extends ItemView {
           this.generated = text;
           hint.setText("Report saved. You can now change the period.");
         },
+        [this.side ? "sidebar" : "main", this.periodProject],
       );
       hint.setText(
         "Only work entries are included. Carried tasks use their latest status in the selected period.",
@@ -1516,6 +1991,8 @@ class Journal extends ItemView {
           "Regenerate from journal",
           () => {
             confirm.close();
+            this.plugin.drafts.get(this.draft)?.reset();
+            this.plugin.drafts.close(this.draft);
             this.draft = undefined;
             refresh();
           },
@@ -1526,8 +2003,12 @@ class Journal extends ItemView {
     });
     const changed = () => {
       if (this.draft && this.draft.value !== this.generated) {
-        refresh();
-        return;
+        if (!this.canLeave()) {
+          refresh();
+          return;
+        }
+        this.plugin.drafts.close(this.draft);
+        this.draft = undefined;
       }
       this.range = range.selectedIndex;
       this.periodProject = project.selectedIndex > 0 ? project.value : "";

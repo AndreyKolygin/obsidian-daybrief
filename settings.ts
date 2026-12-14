@@ -16,6 +16,14 @@ export const defaults = {
   includeNotes: false,
   range: "1",
   skipWeekend: false,
+  renderMarkdown: true,
+  livePreview: false,
+  toolbar: "focus",
+  renderReports: true,
+  compactLists: true,
+  autoSaveDrafts: true,
+  restoreDrafts: true,
+  draftDays: "7",
 };
 export type Preferences = typeof defaults;
 export function nextDay(day: string, skip: boolean) {
@@ -164,6 +172,74 @@ export class PreferencesTab extends PluginSettingTab {
       },
       {
         type: "group",
+        heading: "Formatting",
+        items: [
+          {
+            name: "Render Markdown",
+            desc: "Format journal entries and entry previews. Edit entries as Markdown.",
+            control: { type: "toggle", key: "renderMarkdown" },
+          },
+          {
+            name: "Live Preview",
+            desc: "Keep a fixed preview below the entry field. The eye button on the formatting toolbar remembers your choice.",
+            visible: () => this.owner.settings.renderMarkdown,
+            control: { type: "toggle", key: "livePreview" },
+          },
+          {
+            name: "Show formatting toolbar",
+            control: {
+              type: "dropdown",
+              key: "toolbar",
+              options: { focus: "On focus", always: "Always", off: "Never" },
+            },
+          },
+          {
+            name: "Render Markdown in reports",
+            desc: "Tap a report to edit its Markdown. Copy and save always use the source text.",
+            control: { type: "toggle", key: "renderReports" },
+          },
+          {
+            name: "Compact lists",
+            control: { type: "toggle", key: "compactLists" },
+          },
+        ],
+      },
+      {
+        type: "group",
+        heading: "Drafts",
+        items: [
+          {
+            name: "Auto-save drafts",
+            desc: "Save changes on this device after 500 ms and when leaving the editor.",
+            control: { type: "toggle", key: "autoSaveDrafts" },
+          },
+          {
+            name: "Restore drafts automatically",
+            desc: "Restore entries and reports when reopened. Changes to existing entries always require confirmation.",
+            control: { type: "toggle", key: "restoreDrafts" },
+          },
+          {
+            name: "Keep drafts for",
+            control: {
+              type: "dropdown",
+              key: "draftDays",
+              options: {
+                "1": "1 day",
+                "7": "7 days",
+                "30": "30 days",
+                "0": "Forever",
+              },
+            },
+          },
+          {
+            name: "Clear all drafts",
+            desc: "Delete local drafts for this vault on this device.",
+            action: () => this.owner.clearDrafts(),
+          },
+        ],
+      },
+      {
+        type: "group",
         heading: "End of day",
         items: [
           {
@@ -178,8 +254,11 @@ export class PreferencesTab extends PluginSettingTab {
   async setControlValue(key: string, value: unknown) {
     if (key === "root")
       throw Error("Use the root folder picker under Storage.");
+    if (key === "autoSaveDrafts" && !value) this.owner.drafts.flushAll();
     await super.setControlValue(key, value);
-    if (key === "category") this.refreshDomState();
+    if (key === "autoSaveDrafts") this.owner.drafts.preferencesChanged();
+    if (key === "draftDays") this.owner.drafts.prune();
+    if (key === "category" || key === "renderMarkdown") this.refreshDomState();
     this.owner.applyPreferences();
   }
 }

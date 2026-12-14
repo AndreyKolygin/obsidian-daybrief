@@ -92,6 +92,8 @@ export function wikiPicker(
     close();
     sync();
     input.focus();
+    if (input.dispatchEvent)
+      input.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function update() {
     close();

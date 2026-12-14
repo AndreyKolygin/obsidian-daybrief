@@ -9,6 +9,21 @@ class MockElement {
     this.value = "";
     this.validity = { valid: true };
   }
+  get ownerDocument() {
+    return { activeElement: null, createElement: () => new MockElement() };
+  }
+  contains(e) {
+    return this.all().includes(e);
+  }
+  addEventListener(name, fn) {
+    this["listener" + name] = fn;
+  }
+  replaceChildren(...items) {
+    this.children = items;
+  }
+  cloneNode() {
+    return this;
+  }
   createEl(tag, opt = {}) {
     const el = new MockElement();
     Object.assign(el, opt, { tag, textContent: opt.text });
@@ -61,6 +76,7 @@ class Modal {
     dialog = this.contentEl;
   }
   close() {
+    this.onClose?.();
     dialog = null;
   }
 }
@@ -76,6 +92,16 @@ class PluginSettingTab {
   }
 }
 class MockPlugin {
+  registerDomEvent() {}
+  set app(a) {
+    this._app = a;
+    const local = new Map();
+    a.loadLocalStorage ??= (k) => local.get(k);
+    a.saveLocalStorage ??= (k, v) => local.set(k, structuredClone(v));
+  }
+  get app() {
+    return this._app;
+  }
   addSettingTab(tab) {
     this.tab = tab;
   }
@@ -135,6 +161,15 @@ const moduleMock = {};
 vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
   module: moduleMock,
   require: () => ({
+    Component: class {
+      load() {}
+      unload() {}
+    },
+    MarkdownRenderer: {
+      render(app, text, el) {
+        el.setText(text);
+      },
+    },
     PluginSettingTab,
     Modal,
     ItemView,
@@ -145,7 +180,8 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
   }),
   URL,
   crypto: require("node:crypto"),
-  window: { setInterval() {} },
+  activeDocument: {},
+  window: { setInterval() {}, setTimeout, clearTimeout },
   console: { error: (...e) => errors.push(e) },
 });
 test("Собранный плагин · ввод, отчёт, завершение дня, повтор и чтение после перезапуска", async () => {
@@ -239,12 +275,12 @@ test("Настройки, повторное открытие и синхрон�
   await p.refresh();
   assert.equal(
     p.tab.getSettingDefinitions().flatMap((g) => g.items).length,
-    12,
+    21,
   );
   const groups = p.tab.getSettingDefinitions();
   assert.equal(
     groups.map((g) => g.heading).join("|"),
-    "Storage|Journal|New entries|Reports|End of day",
+    "Storage|Journal|New entries|Reports|Formatting|Drafts|End of day",
   );
   for (const group of groups)
     for (const item of group.items) {
@@ -540,7 +576,7 @@ test("Время под кнопками в обоих видах и в поис
 });
 test("Многострочная заметка из выделения, открытие, ссылки и редактирование", async () => {
   leaves.length = 0;
-  saved = { root: "Заметки" };
+  saved = { root: "Заметки", renderMarkdown: false };
   const p = new moduleMock.exports.default();
   p.app = { vault, workspace };
   await p.onload();
@@ -574,7 +610,7 @@ test("Многострочная заметка из выделения, отк�
 });
 test("Подсказки, открытие внутренней ссылки, подпись переноса и отсутствие ложного времени", async () => {
   leaves.length = 0;
-  saved = { root: "Ссылки" };
+  saved = { root: "Ссылки", renderMarkdown: false };
   const notes = ["CRM/Обзор", "Спринт/Обзор"].map((path, i) => ({
     path: path + ".md",
     basename: "Обзор",
@@ -672,10 +708,7 @@ test("Переход в обе стороны находит запись по I
     const back = v.contentEl.btn("↪ From " + original.day);
     v.captureInput.value = "Черновик";
     await back.onclick();
-    assert.equal(v.day, moved.day);
-    assert.equal(v.captureInput.value, "Черновик");
-    v.captureInput.value = "";
-    await back.onclick();
+
     assert.equal(v.day, original.day);
     const focus = v.contentEl.all().filter((el) => el.scrolled === "center");
     assert.equal(focus.length, 1);
@@ -683,6 +716,8 @@ test("Переход в обе стороны находит запись по I
     const forward = focus[0].btn("→ " + moved.day);
     assert(forward);
     await forward.onclick();
+    assert.equal(v.day, moved.day);
+    assert.equal(v.captureInput.value, "Черновик");
     assert(
       v.contentEl
         .all()
@@ -806,4 +841,374 @@ test("Перенос отдельно от завершения дня, отме
   assert.equal(p.rows.filter((r) => r.id === "other").length, 2);
   assert(p.finished.has(day));
   assert.deepEqual(errors, []);
+});
+const draftPlugin = async function (app = { vault, workspace }, prefs = {}) {
+  leaves.length = 0;
+  saved = { root: "Test drafts", ...prefs };
+  const p = new moduleMock.exports.default();
+  p.app = app;
+  await p.onload();
+  await p.refresh();
+  return p;
+};
+const draftView = function (p, day = "2026-10-15", root = workspace.rootSplit) {
+  const v = p.factory({ app: p.app, getRoot: () => root });
+  v.navigate(day, false);
+  return v;
+};
+test("Draft debounce, metadata, restart, day and sidebar isolation, successful save", async () => {
+  const p = await draftPlugin();
+  const v = draftView(p),
+    side = draftView(p, v.day, workspace.rightSplit);
+  const t = v.captureInput;
+  t.value = "**private**\n[[note]]";
+  t.oninput();
+  t.listenerinput();
+  const field = v.contentEl
+    .all()
+    .find((e) => e.attr?.["aria-label"] === "+ Project");
+  field.value = "Alpha";
+  field.listenerinput();
+  await pick(v.contentEl, "Entry type", 1);
+  await v.contentEl.btn("Personal").onclick();
+  assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1"), undefined);
+  await new Promise((resolve) => setTimeout(resolve, 570));
+  assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1").length, 1);
+  side.captureInput.value = "second";
+  side.captureInput.listenerblur();
+  assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1").length, 2);
+  v.navigate("2026-10-16", false);
+  assert.equal(v.captureInput.value, "");
+  p.onunload();
+  const copy = await draftPlugin(p.app);
+  const restored = draftView(copy);
+  assert.equal(restored.captureInput.value, t.value);
+  assert.equal(
+    restored.contentEl.all().find((e) => e.attr?.["aria-label"] === "+ Project")
+      .value,
+    "Alpha",
+  );
+  assert.equal(restored.contentEl.btn("Personal").attr["aria-pressed"], "true");
+  assert.equal(
+    restored.contentEl
+      .all()
+      .find((e) => e.attr?.["aria-label"] === "Entry type").selectedIndex,
+    1,
+  );
+  assert.equal(copy.rows.length, 0);
+  await restored.contentEl.btn("Log ↵").onclick();
+  assert.equal(copy.rows.length, 1);
+  assert.equal(copy.rows[0].share, false);
+  assert.equal(restored.captureInput.value, "");
+  assert.equal(copy.app.loadLocalStorage("daybrief:drafts:v1").length, 1);
+  const right = draftView(copy, restored.day, workspace.rightSplit);
+  assert.equal(right.captureInput.value, "second");
+  right.contentEl.btn("Discard").onclick();
+  assert.equal(right.captureInput.value, "");
+  assert.equal(copy.app.loadLocalStorage("daybrief:drafts:v1"), null);
+});
+test("Existing entry recovery requires consent and leaves the journal unchanged", async () => {
+  const p = await draftPlugin();
+  const original = {
+    day: "2026-10-16",
+    id: "edit",
+    t: "original",
+    p: "",
+    k: 0,
+    share: true,
+  };
+  p.quick("", original);
+  dialog.querySelector(".wl-entry").value = "edited";
+  p.onunload();
+  const copy = await draftPlugin(p.app);
+  copy.quick("", original);
+  assert.equal(dialog.querySelector(".wl-entry").value, "original");
+  dialog.btn("Restore").onclick();
+  assert.equal(dialog.querySelector(".wl-entry").value, "edited");
+  dialog.btn("Discard").onclick();
+  assert.equal(dialog.querySelector(".wl-entry").value, "original");
+  assert.equal(copy.app.loadLocalStorage("daybrief:drafts:v1"), null);
+});
+test("Manual restore, concurrent editors, expiry, disabled drafts and storage failure", async () => {
+  const p = await draftPlugin();
+  const a = draftView(p),
+    b = draftView(p);
+  a.captureInput.value = "one";
+  b.captureInput.value = "two";
+  await a.onClose();
+  await b.onClose();
+  const key = "daybrief:drafts:v1";
+  const entries = p.app.loadLocalStorage(key);
+  assert.equal(entries.length, 2);
+  entries[0].time = 0;
+  p.app.saveLocalStorage(key, entries);
+  const copy = await draftPlugin(p.app, { restoreDrafts: false });
+  const v = draftView(copy);
+  assert.equal(v.captureInput.value, "");
+  v.contentEl.btn("Restore").onclick();
+  assert.equal(v.captureInput.value, "two");
+  copy.drafts.clear();
+  assert.equal(v.captureInput.value, "two");
+  await v.onClose();
+  assert.equal(copy.app.loadLocalStorage(key), null);
+  const off = await draftPlugin(p.app, { autoSaveDrafts: false });
+  const disabled = draftView(off);
+  disabled.captureInput.value = "local";
+  disabled.navigate("2026-10-18", false);
+  assert.equal(disabled.day, "2026-10-15");
+  await disabled.onClose();
+  assert.equal(p.app.loadLocalStorage(key), null);
+  const full = await draftPlugin();
+  full.app.saveLocalStorage = () => {
+    throw Error("quota");
+  };
+  const keep = draftView(full);
+  keep.captureInput.value = "keep";
+  keep.navigate("2026-10-19", false);
+  assert.equal(keep.day, "2026-10-15");
+  assert.equal(keep.captureInput.value, "keep");
+});
+test("Report drafts restore by period and project and clear on save", async () => {
+  const p = await draftPlugin();
+  const a = "2026-10-15",
+    b = "2026-10-21";
+  const root = new MockElement();
+  const t = p.preview(root, "base", a, b, undefined, ["main", "CRM"]);
+  t.value = "edited report";
+  p.drafts.close(t);
+  assert.equal(
+    p.preview(new MockElement(), "base", a, b, undefined, ["main", "ABC"])
+      .value,
+    "base",
+  );
+  const host = new MockElement();
+  assert.equal(
+    p.preview(host, "base", a, b, undefined, ["main", "CRM"]).value,
+    "edited report",
+  );
+  await host.btn("Save as Markdown").onclick();
+  assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1"), null);
+});
+test("A changed report needs consent before using an older draft", async () => {
+  const p = await draftPlugin();
+  const day = "2026-10-16";
+  const input = p.preview(new MockElement(), "old", day, day);
+  input.value = "edited before changes";
+  p.drafts.close(input);
+  const root = new MockElement();
+  const report = p.preview(root, "current", day, day);
+  assert.equal(report.value, "current");
+  root.btn("Restore").onclick();
+  assert.equal(report.value, "edited before changes");
+  root.btn("Discard").onclick();
+  assert.equal(report.value, "current");
+});
+test("Immediate close saves seeded quick entry, failed journal write keeps it", async () => {
+  const p = await draftPlugin();
+  p.quick("selection");
+  p.onunload();
+  const copy = await draftPlugin(p.app);
+  copy.quick();
+  const t = dialog.querySelector(".wl-entry");
+  assert.equal(t.value, "selection");
+  t.value = "changed";
+  t.listenerblur();
+  copy.refresh = () => Promise.reject(new Error("write failed"));
+  await dialog.btn("Log ↵").onclick();
+  assert.equal(errors.pop()[1].message, "write failed");
+  assert.equal(
+    copy.app.loadLocalStorage("daybrief:drafts:v1")[0].value.text,
+    "changed",
+  );
+});
+test("Drafts count, text edits and deletion stay in sync across both panes", async () => {
+  const p = await draftPlugin(undefined, {
+    root: "Manager test " + require("node:crypto").randomUUID(),
+  });
+  const v = draftView(p),
+    side = draftView(p, v.day, workspace.rightSplit);
+  leaves.push({ view: v }, { view: side });
+  const count = (view) =>
+    view.contentEl.querySelector(".db-draft-count").textContent;
+  assert.equal(count(side), "0");
+  v.captureInput.value = "original";
+  v.captureInput.listenerblur();
+  assert.equal(count(side), "1");
+  side.captureInput.value = "other";
+  side.captureInput.listenerblur();
+  assert.equal(count(v), "2");
+  await side.contentEl.btn("Drafts").onclick();
+  const list = dialog;
+  const card = list
+    .all()
+    .find(
+      (e) =>
+        e.cls === "db-draft-card" &&
+        e.querySelector(".db-draft-excerpt").textContent === "original",
+    );
+  await card.btn("Edit").onclick();
+  dialog.querySelector(".wl-draft").value = "revised";
+  await dialog.btn("Save draft").onclick();
+  assert.equal(v.captureInput.value, "revised");
+  assert.equal(side.captureInput.value, "other");
+  const revised = list
+    .all()
+    .find(
+      (e) =>
+        e.cls === "db-draft-card" &&
+        e.querySelector(".db-draft-excerpt").textContent === "revised",
+    );
+  await revised.btn("Restore").onclick();
+  assert.equal(v.captureInput.focused, true);
+  await revised.btn("Delete").onclick();
+  assert.equal(count(v), "2");
+  await dialog.btn("Delete draft").onclick();
+  assert.equal(count(v), "1");
+  assert.equal(count(side), "1");
+  assert.equal(v.captureInput.value, "");
+  assert.equal(side.captureInput.value, "other");
+  assert.equal(p.rows.length, 0);
+});
+test("Restore selected closed draft by ID, preserve project and current unsaved entry", async () => {
+  const p = await draftPlugin(undefined, {
+    root: "Manager test " + require("node:crypto").randomUUID(),
+  });
+  const first = draftView(p),
+    second = draftView(p);
+  first.captureInput.value = "older";
+  first.contentEl
+    .all()
+    .find((e) => e.attr?.["aria-label"] === "+ Project").value = "A";
+  await first.onClose();
+  second.captureInput.value = "another";
+  await second.onClose();
+  const current = draftView(p, "2026-10-17");
+  current.captureInput.value = "in progress";
+  p.openDrafts();
+  const card = dialog
+    .all()
+    .find(
+      (e) =>
+        e.cls === "db-draft-card" &&
+        e.querySelector(".db-draft-excerpt").textContent === "older",
+    );
+  await card.btn("Restore").onclick();
+  assert.equal(dialog.querySelector(".wl-entry").value, "older");
+  assert.equal(current.captureInput.value, "in progress");
+  await dialog.btn("Log ↵").onclick();
+  assert.ok(
+    p.rows.some((r) => r.day === first.day && r.p === "A" && r.t === "older"),
+  );
+  assert.equal(p.drafts.list().length, 2);
+});
+test("Drafts list protects newer changes and restores report text", async () => {
+  const p = await draftPlugin(undefined, {
+    root: "Manager test " + require("node:crypto").randomUUID(),
+  });
+  const report = p.preview(
+    new MockElement(),
+    "body",
+    "2026-11-01",
+    "2026-11-07",
+  );
+  report.value = "custom";
+  p.drafts.flushAll();
+  const old = p.drafts.list()[0];
+  report.value = "latest";
+  assert.throws(() => p.drafts.delete(old), /changed/);
+  assert.throws(() => p.drafts.edit(old, "stale"), /changed/);
+  p.drafts.close(report);
+  p.openDrafts();
+  await dialog.btn("Restore").onclick();
+  assert.equal(dialog.querySelector(".wl-draft").value, "latest");
+  assert.equal(p.rows.length, 0);
+  assert.equal(errors.length, 0);
+});
+
+test("End day review preserves choices across sections and only carries checked tasks", async () => {
+  const p = await draftPlugin(undefined, { root: "End review" });
+  for (const text of ["done", "+ upcoming", "! waiting"]) {
+    p.quick(text);
+    await dialog.btn("Log ↵").onclick();
+  }
+  const day = p.rows[0].day;
+  await p.finish(day);
+  const panes = dialog.all().filter((e) => e.cls === "db-end-pane");
+  const tabs = dialog.all().filter((e) => e.cls === "db-end-tab");
+  const checks = dialog.all().filter((e) => e.type === "checkbox");
+  const dest = dialog.all().find((e) => e.type === "date");
+  assert.equal(panes.length, 3);
+  assert.equal(panes[0].hidden, false);
+  await dialog.btn("Deselect all").onclick();
+  assert.ok(dest.disabled);
+  assert.ok(checks.every((e) => !e.checked));
+  await dialog.btn("Select all").onclick();
+  assert.ok(!dest.disabled);
+  checks[1].checked = false;
+  checks[1].onchange();
+  const report = dialog.querySelector(".wl-draft");
+  report.value = "unfinished report";
+  for (const i of [1, 2, 0]) {
+    await tabs[i].onclick();
+    assert.equal(panes[i].hidden, false);
+    assert.equal(panes.filter((p) => !p.hidden).length, 1);
+    assert.equal(
+      dialog.querySelector(".db-end-selection").textContent,
+      "Carry over 1 of 2",
+    );
+  }
+  assert.equal(report.value, "unfinished report");
+  await dialog.btn("End day").onclick();
+  assert.equal(p.rows.filter((r) => r.day === dest.value).length, 1);
+  assert.ok(p.finished.has(day));
+  assert.ok(p.drafts.list().some((r) => r.value.text === "unfinished report"));
+});
+test("Empty day and completed day hide destination, Cancel makes no journal changes", async () => {
+  const p = await draftPlugin(undefined, { root: "Review empty day" });
+  await p.finish("2026-12-01");
+  assert.ok(dialog.querySelector(".db-end-date").hidden);
+  await dialog.btn("Cancel").onclick();
+  assert.equal(p.finished.size, 0);
+  p.quick("finished");
+  await dialog.btn("Log ↵").onclick();
+  await p.finish(p.rows[0].day);
+  assert.equal(
+    dialog.all().find((e) => e.cls === "db-end-pane" && !e.hidden).attr[
+      "aria-label"
+    ],
+    "Done",
+  );
+  assert.ok(dialog.querySelector(".db-end-date").hidden);
+});
+test("Journal and sidebar keep category and project before both transfer links", async () => {
+  const p = await draftPlugin(undefined, { showCategories: true });
+  const days = ["2026-12-13", "2026-12-14", "2026-12-16"];
+  for (const root of [workspace.rootSplit, workspace.rightSplit]) {
+    for (const share of [true, false]) {
+      p.rows = days.map((day, i) => ({
+        day,
+        from: days[i - 1],
+        id: "chain",
+        p: "ATC",
+        share,
+        k: 1,
+        t: "Review",
+        time: "12:00",
+      }));
+      const v = draftView(p, days[1], root);
+      const info = v.contentEl.all().find((e) => e.cls === "wl-muted db-info");
+      assert.deepEqual(
+        info.children.map((e) =>
+          e.tag === "select" ? e.children[e.selectedIndex].text : e.textContent,
+        ),
+        [
+          share ? "Work" : "Personal",
+          "ATC",
+          "↪ From " + days[0],
+          "→ " + days[2],
+        ],
+      );
+      await v.onClose();
+    }
+  }
 });

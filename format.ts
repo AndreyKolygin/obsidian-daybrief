@@ -1,0 +1,128 @@
+export const actions = [
+  ["bold", "Bold", "bold"],
+  ["italic", "Italic", "italic"],
+  ["strike", "Strikethrough", "strikethrough"],
+  ["highlight", "Highlight", "highlighter"],
+  ["code", "Inline code", "code"],
+  ["link", "Link", "link"],
+  ["wiki", "Note link", "brackets"],
+  ["bullet", "Bulleted list", "list"],
+  ["number", "Numbered list", "list-ordered"],
+  ["task", "Task list", "list-checks"],
+  ["quote", "Quote", "quote"],
+  ["block", "Code block", "square-code"],
+] as const;
+export type Action = (typeof actions)[number][0];
+
+export function editMarkdown(
+  value: string,
+  start: number,
+  end: number,
+  action: Action,
+) {
+  const selected = value.slice(start, end);
+  const change = (
+    from: number,
+    to: number,
+    text: string,
+    offset: number,
+    length: number,
+  ) => ({
+    from,
+    to,
+    text,
+    start: from + offset,
+    end: from + offset + length,
+  });
+  if (action === "link") {
+    const url = /^https?:\/\/\S+$/i.test(selected);
+    const label = url || !selected ? "link text" : selected;
+    const target = url ? selected : "https://";
+    return change(
+      start,
+      end,
+      "[" + label + "](" + target + ")",
+      url || !selected ? 1 : label.length + 3,
+      url || !selected ? label.length : target.length,
+    );
+  }
+  if (["bullet", "task", "number", "quote", "block"].includes(action)) {
+    const first = value.slice(0, start).lastIndexOf("\n") + 1;
+    const next = value.indexOf(
+      "\n",
+      end > start && value[end - 1] === "\n" ? end - 1 : end,
+    );
+    const last = next < 0 ? value.length : next;
+    const body = value.slice(first, last);
+    if (action === "block") {
+      const fence = "`".repeat(
+        Math.max(
+          3,
+          ...Array.from(body.matchAll(/`+/g), (m) => m[0].length + 1),
+        ),
+      );
+      return change(
+        first,
+        last,
+        fence + "\n" + body + "\n" + fence,
+        fence.length + 1,
+        body.length,
+      );
+    }
+    const lines = body.split("\n");
+    const markers = lines.map((_, i) =>
+      action === "task"
+        ? "- [ ] "
+        : action === "number"
+          ? String(i + 1) + ". "
+          : action === "quote"
+            ? ">"
+            : "- ",
+    );
+    const remove = lines.every((s, i) => s.startsWith(markers[i]));
+    const text = lines
+      .map((s, i) => (remove ? s.slice(markers[i].length) : markers[i] + s))
+      .join("\n");
+    return start === end
+      ? change(
+          first,
+          last,
+          text,
+          Math.max(0, start - first + (remove ? -1 : 1) * markers[0].length),
+          0,
+        )
+      : change(first, last, text, 0, text.length);
+  }
+  const marker =
+    action === "bold"
+      ? "**"
+      : action === "italic"
+        ? "*"
+        : action === "strike"
+          ? "~~"
+          : action === "highlight"
+            ? "=="
+            : action === "wiki"
+              ? "[["
+              : "`";
+  const close = action === "wiki" ? "]]" : marker;
+  if (
+    start >= marker.length &&
+    value.slice(start - marker.length, start) === marker &&
+    value.slice(end, end + close.length) === close
+  )
+    return change(
+      start - marker.length,
+      end + close.length,
+      selected,
+      0,
+      selected.length,
+    );
+  return change(
+    start,
+    end,
+    marker + selected + close,
+    marker.length,
+    selected.length,
+  );
+}

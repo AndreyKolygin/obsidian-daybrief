@@ -240,3 +240,33 @@ test("Read mixed English and legacy Russian journals without rewriting earlier e
   assert.ok(summary.includes("Итог 3"));
   assert.ok(summary.startsWith("# Work report"));
 });
+const { editMarkdown } = require("../format");
+test("Markdown wrapping, selection and toggle", () => {
+  for (const [action, left, right] of /** @type {const} */ ([
+    ["bold", "**", "**"],
+    ["italic", "*", "*"],
+    ["strike", "~~", "~~"],
+    ["code", "`", "`"],
+    ["highlight", "==", "=="],
+    ["wiki", "[[", "]]"],
+  ])) {
+    const c = editMarkdown("test", 0, 4, action);
+    assert.equal(c.text, left + "test" + right);
+    assert.equal(editMarkdown(c.text, c.start, c.end, action).text, "test");
+  }
+  const url = "https://example.org";
+  const c = editMarkdown(url, 0, url.length, "link");
+  assert.equal(c.text, "[link text](" + url + ")");
+  assert.equal(c.text.slice(c.start, c.end), "link text");
+});
+test("Markdown block actions respect line boundaries", () => {
+  assert.equal(editMarkdown("\na", 0, 0, "bullet").text, "- ");
+  assert.equal(editMarkdown("a\nb\nc", 0, 4, "number").text, "1. a\n2. b");
+  assert.equal(editMarkdown("a\nb", 0, 3, "task").text, "- [ ] a\n- [ ] b");
+  assert.equal(editMarkdown("```", 0, 3, "block").text, "````\n```\n````");
+});
+test("Preserve Markdown across journal and project report", () => {
+  const r = { ...item, t: "- [ ] **task**\n- [x] [[note]]\n\n>text" };
+  assert.equal(read(append("", [r]), a)[0].t, r.t);
+  assert.ok(report([r], a, a).includes("- **CRM**\n  - [ ] **task**"));
+});

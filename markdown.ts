@@ -1,0 +1,252 @@
+import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
+import { actions, editMarkdown, Action } from "./format";
+import type { Preferences } from "./settings";
+
+// Keep the rendered copy independent of the source file and its task handlers.
+export async function renderMarkdown(
+  app: App,
+  box: HTMLElement,
+  text: string,
+  path: string,
+  compact: boolean,
+) {
+  const owner = new Component();
+  const staging = box.ownerDocument.createElement("div");
+  owner.load();
+  try {
+    await MarkdownRenderer.render(app, text, staging, path, owner);
+    const result = staging.cloneNode(true) as HTMLElement;
+    result.className = "db-md markdown-rendered" + (compact ? " db-dense" : "");
+    for (const input of result.querySelectorAll("input")) {
+      input.disabled = true;
+      input.tabIndex = -1;
+    }
+    for (const a of result.querySelectorAll<HTMLAnchorElement>("a")) {
+      const target = a.getAttribute("data-href");
+      if (target && a.classList.contains("internal-link")) {
+        a.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          void app.workspace
+            .openLinkText(target, path, "tab")
+            .catch(console.error);
+        };
+      } else if (/^https?:/i.test(a.href)) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+    }
+    box.replaceChildren(result);
+  } catch {
+    box.setText(text);
+  } finally {
+    owner.unload();
+  }
+}
+
+export function attachEditor(
+  app: App,
+  host: HTMLElement,
+  input: HTMLTextAreaElement,
+  prefs: Preferences,
+  source: string,
+  report = false,
+  savePreview?: () => void,
+  clean = (s: string) => s,
+) {
+  const enabled = () => (report ? prefs.renderReports : prefs.renderMarkdown);
+  const preview = host.createDiv({
+    cls: "db-preview" + (report ? " db-report-preview" : ""),
+    attr: {
+      tabindex: "0",
+      "aria-label": report ? "Edit report" : "Edit entry text",
+    },
+  });
+  preview.hidden = true;
+  const tools = host.createDiv({
+    cls: "db-format",
+    attr: { role: "group", "aria-label": "Formatting" },
+  });
+  const visible = () => {
+    tools.hidden =
+      prefs.toolbar === "off" ||
+      input.hidden ||
+      (prefs.toolbar === "focus" &&
+        !tools.contains(input.ownerDocument.activeElement) &&
+        input.ownerDocument.activeElement !== input);
+  };
+  const formatting = tools.createDiv({ cls: "db-format-actions" });
+  const eye = tools.createEl("button", {
+    cls: "clickable-icon db-eye",
+    attr: { type: "button", "aria-label": report ? "Preview" : "Live Preview" },
+  });
+  setIcon(eye, "eye");
+  eye.onmousedown = (e) => e.preventDefault();
+  const live = host.createDiv({ cls: "db-live" });
+  live.hidden = true;
+  let pending: number | undefined;
+  let revision = 0;
+  function updateLive() {
+    const current = ++revision;
+    if (pending !== undefined) window.clearTimeout(pending);
+    if (live.hidden) return;
+    const text = clean(input.value);
+    if (!text.trim()) {
+      live.setText("Preview");
+      return;
+    }
+    pending = window.setTimeout(() => {
+      pending = undefined;
+      const page = live.ownerDocument.createElement("div");
+      void renderMarkdown(app, page, text, source, prefs.compactLists).then(
+        () => {
+          if (current === revision) live.replaceChildren(page);
+        },
+      );
+    }, 160);
+  }
+  function refresh() {
+    visible();
+    eye.hidden = !enabled();
+    if (report) {
+      eye.title = "Preview";
+      return;
+    }
+    eye.setAttribute("aria-pressed", String(prefs.livePreview));
+    eye.title = prefs.livePreview ? "Hide live preview" : "Show live preview";
+    live.hidden = !enabled() || !prefs.livePreview;
+    updateLive();
+  }
+  eye.onclick = () => {
+    if (report) {
+      show();
+      if (input.hidden) preview.focus();
+      return;
+    }
+    prefs.livePreview = !prefs.livePreview;
+    refresh();
+    savePreview?.();
+  };
+  if (!report) input.addEventListener("input", updateLive);
+  const edit = () => {
+    preview.hidden = true;
+    input.hidden = false;
+    input.focus({ preventScroll: true });
+    visible();
+  };
+  function show() {
+    visible();
+    if (!report || !enabled() || input.hidden) return;
+    const text = clean(input.value);
+    if (!text.trim()) return;
+    const page = preview.createDiv();
+    preview.replaceChildren(page);
+    page.setText(text);
+    input.hidden = true;
+    preview.hidden = false;
+    tools.hidden = true;
+    void renderMarkdown(app, page, text, source, prefs.compactLists);
+  }
+  function apply(action: Action) {
+    if (input.readOnly) return;
+    const change = editMarkdown(
+      input.value,
+      input.selectionStart,
+      input.selectionEnd,
+      action,
+    );
+    edit();
+    input.setRangeText(change.text, change.from, change.to, "end");
+    input.setSelectionRange(change.start, change.end);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  for (const [action, label, icon] of actions) {
+    const b = formatting.createEl("button", {
+      cls: "clickable-icon",
+      attr: { type: "button", title: label, "aria-label": label },
+    });
+    setIcon(b, icon);
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = () => apply(action);
+  }
+  tools.addEventListener("focusout", (e) => {
+    if (
+      !tools.contains(e.relatedTarget as Node | null) &&
+      e.relatedTarget !== input
+    )
+      show();
+  });
+  // Wait for the click before collapsing controls underneath a pointer.
+  let pressed = false;
+  function down() {
+    pressed = true;
+  }
+  function up() {
+    pressed = false;
+  }
+  input.addEventListener("focus", () => {
+    visible();
+    const doc = input.ownerDocument;
+    doc.addEventListener("pointerdown", down, true);
+    doc.addEventListener("pointerup", up, true);
+    doc.addEventListener("pointercancel", up, true);
+  });
+  input.addEventListener("blur", (e) => {
+    const doc = input.ownerDocument;
+    doc.removeEventListener("pointerdown", down, true);
+    doc.removeEventListener("pointerup", up, true);
+    doc.removeEventListener("pointercancel", up, true);
+    const defer = pressed;
+    pressed = false;
+    if (tools.contains(e.relatedTarget as Node | null)) return;
+    if (!defer) return show();
+    const finish = () => {
+      doc.removeEventListener("pointerup", finish, true);
+      doc.removeEventListener("pointercancel", finish, true);
+      window.setTimeout(() => {
+        if (doc.activeElement !== input && !tools.contains(doc.activeElement))
+          show();
+      }, 0);
+    };
+    doc.addEventListener("pointerup", finish, true);
+    doc.addEventListener("pointercancel", finish, true);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = /^Key[A-Z]$/.test(e.code)
+      ? e.code.slice(3).toLowerCase()
+      : e.key.toLowerCase();
+    const action = e.shiftKey
+      ? key === "x"
+        ? "strike"
+        : null
+      : key === "b"
+        ? "bold"
+        : key === "i"
+          ? "italic"
+          : key === "k"
+            ? "link"
+            : null;
+    if (action) {
+      e.preventDefault();
+      e.stopPropagation();
+      apply(action);
+    }
+  });
+  preview.onclick = (e) => {
+    if (
+      !(e.target as HTMLElement).closest("a") &&
+      !preview.ownerDocument.getSelection()?.toString()
+    )
+      edit();
+  };
+  preview.onkeydown = (e) => {
+    if (e.target === preview && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      edit();
+    }
+  };
+  refresh();
+  if (report) show();
+  return { edit, refresh, show };
+}
