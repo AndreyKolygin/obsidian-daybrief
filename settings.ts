@@ -1,6 +1,5 @@
 import { App, PluginSettingTab, SettingDefinitionItem } from "obsidian";
 import type DayBrief from "./main";
-import { types } from "./core";
 
 export type Place = "tab" | "left" | "right";
 export const defaults = {
@@ -48,125 +47,132 @@ export class PreferencesTab extends PluginSettingTab {
     return [
       {
         type: "group",
-        heading: "Хранение",
+        heading: "Storage",
         items: [
           {
-            name: "Корневая папка",
+            name: "Root folder",
             desc:
-              "Текущая папка – " +
+              "Current folder: " +
               (this.owner.settings.root || "DayBrief") +
-              ". Нажмите, чтобы перенести файлы или выбрать другой журнал.",
-            aliases: ["путь", "файлы", "folder", "перенос"],
+              ". Move your files or switch to another journal.",
+            aliases: ["path", "move", "путь", "файлы", "folder", "перенос"],
             action: () => this.owner.chooseRoot(() => this.update()),
           },
         ],
       },
       {
         type: "group",
-        heading: "Журнал",
+        heading: "Journal",
         items: [
           {
-            name: "Открывать журнал",
-            desc: "Применяется к значку на ленте и командам журнала и отчёта. Уже открытые вкладки останутся на месте.",
+            name: "Open journal in",
+            desc: "Applies to the ribbon icon and the journal and report commands. Open tabs stay where they are.",
             aliases: ["sidebar", "сайдбар", "боковая панель"],
             control: {
               type: "dropdown",
               key: "place",
               options: {
-                tab: "В центральной вкладке",
-                left: "На левой панели",
-                right: "На правой панели",
+                tab: "Main tab",
+                left: "Left sidebar",
+                right: "Right sidebar",
               },
             },
           },
           {
-            name: "Подсказки быстрого ввода",
-            desc: "Показывать сокращения под полем записи.",
+            name: "Show quick entry tips",
+            desc: "Show shortcuts below the entry field.",
             control: { type: "toggle", key: "hints" },
           },
         ],
       },
       {
         type: "group",
-        heading: "Новые записи",
+        heading: "New entries",
         items: [
           {
-            name: "Показывать «Личное» и «Рабочее»",
-            desc: "Отключите, чтобы скрыть выбор категории, метки и фильтр. Новые записи получат категорию по умолчанию. Категории старых записей сохранятся.",
-            aliases: ["скрыть", "отключить", "категории"],
+            name: "Show personal and work categories",
+            desc: "Turn off to hide the category picker, labels and filter. New entries still use the default category.",
+            aliases: ["hide", "скрыть", "отключить", "категории"],
             control: { type: "toggle", key: "showCategories" },
           },
           {
-            name: "Категория по умолчанию",
-            desc: "Рабочие записи входят в отчёт, личные остаются в журнале. В режиме «По типу записи» действуют правила раздела «Отчёты».",
+            name: "Default category",
+            desc: "Only work entries appear in reports. Choose “By entry type” to use the rules under Reports.",
             aliases: ["личная", "рабочая", "личное", "рабочее"],
             control: {
               type: "dropdown",
               key: "category",
               options: {
-                personal: "Личное",
-                work: "Рабочее",
-                auto: "По типу записи",
+                personal: "Personal",
+                work: "Work",
+                auto: "By entry type",
               },
             },
           },
           {
-            name: "Тип записи по умолчанию",
+            name: "Default entry type",
             control: {
               type: "dropdown",
               key: "kind",
-              options: Object.fromEntries(types.map((v, i) => [String(i), v])),
+              options: {
+                "0": "Done",
+                "1": "Planned",
+                "2": "In progress",
+                "3": "Blocker",
+                "4": "Meeting",
+                "5": "Note",
+              },
             },
           },
           {
-            name: "Проект по умолчанию",
-            desc: "Метка #проект в конце записи имеет приоритет.",
+            name: "Default project",
+            desc: "A #project at the end of an entry overrides this value.",
             control: {
               type: "text",
               key: "project",
-              placeholder: "Без проекта",
+              placeholder: "No project",
             },
           },
         ],
       },
       {
         type: "group",
-        heading: "Отчёты",
+        heading: "Reports",
         items: [
           {
-            name: "Период по умолчанию",
+            name: "Default report period",
             control: {
               type: "dropdown",
               key: "range",
-              options: { "0": "День", "1": "Неделя", "2": "Месяц" },
+              options: { "0": "Day", "1": "Week", "2": "Month" },
             },
           },
           {
             visible: () => this.owner.settings.category === "auto",
-            name: "Включать задачи и блокеры",
-            desc: "Задаёт отметку «В отчёт» для новых результатов, планов, дел в работе и блокеров.",
+            name: "Include tasks and blockers",
+            desc: "Treat completed tasks, plans, work in progress and blockers as work by default.",
             control: { type: "toggle", key: "includeTasks" },
           },
           {
             visible: () => this.owner.settings.category === "auto",
-            name: "Включать новые встречи",
+            name: "Include meetings",
             control: { type: "toggle", key: "includeMeetings" },
           },
           {
             visible: () => this.owner.settings.category === "auto",
-            name: "Включать новые заметки",
-            desc: "Существующие записи сохраняют свои отметки.",
+            name: "Include notes",
+            desc: "These rules only apply to new entries.",
             control: { type: "toggle", key: "includeNotes" },
           },
         ],
       },
       {
         type: "group",
-        heading: "Завершение дня",
+        heading: "End of day",
         items: [
           {
-            name: "Пропускать выходные",
-            desc: "При переносе с пятницы или субботы предлагать понедельник. Дату можно изменить вручную.",
+            name: "Skip weekends",
+            desc: "Suggest Monday when carrying tasks over from Friday or Saturday. You can still pick another date.",
             control: { type: "toggle", key: "skipWeekend" },
           },
         ],
@@ -175,7 +181,7 @@ export class PreferencesTab extends PluginSettingTab {
   }
   async setControlValue(key: string, value: unknown) {
     if (key === "root")
-      throw Error("Используйте выбор папки в разделе «Хранение».");
+      throw Error("Use the root folder picker under Storage.");
     await super.setControlValue(key, value);
     if (key === "category") this.refreshDomState();
     this.owner.applyPreferences();

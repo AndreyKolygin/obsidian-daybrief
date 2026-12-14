@@ -43,7 +43,7 @@ export function storageRoot(value: string) {
           part.startsWith(".") || part.endsWith(".") || part.trim() !== part,
       )
   )
-    throw Error("Укажите папку внутри хранилища, например Работа/Журнал");
+    throw Error("Enter a folder path inside the vault, such as Work/Journal.");
   return s.split("/").filter(Boolean).join("/") + "/";
 }
 export const pathFor = (s: string, root = "DayBrief") =>

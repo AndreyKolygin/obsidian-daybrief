@@ -57,7 +57,8 @@ export async function planChange(
 ): Promise<Plan> {
   from = folderName(from);
   to = folderName(to);
-  if (canonical(from) === canonical(to)) throw Error("Выберите другую папку.");
+  if (canonical(from) === canonical(to))
+    throw Error("Choose a different folder.");
   const source = await inventory(app, from);
   const existing = await inventory(app, to);
   const targets = new Set<string>();
@@ -95,13 +96,11 @@ export async function commitChange(
 ) {
   const fresh = await planChange(app, plan.from, plan.to);
   if (plan.signature !== fresh.signature)
-    throw Error("Состав папок изменился. Проверьте список заново.");
+    throw Error("Folder contents have changed. Review the file list again.");
   if (mode === "open" && !fresh.existing.length)
-    throw Error("Журнал не найден.");
+    throw Error("Journal not found.");
   if (mode !== "open" && (fresh.existing.length || fresh.conflict))
-    throw Error(
-      "Папка занята. Откройте существующий журнал или выберите другую папку.",
-    );
+    throw Error("Open the existing journal or choose another folder.");
   const moved: Entry[] = [];
   try {
     if (mode === "move") {
@@ -114,7 +113,7 @@ export async function commitChange(
           entry.file.path !== entry.path ||
           app.vault.getAbstractFileByPath(dest)
         )
-          throw Error("Конфликт при переносе файла " + entry.path);
+          throw Error("Cannot move file: " + entry.path);
         try {
           await app.fileManager.renameFile(entry.file, dest);
         } finally {
@@ -128,14 +127,14 @@ export async function commitChange(
     for (const entry of moved.reverse()) {
       try {
         if (app.vault.getAbstractFileByPath(entry.path))
-          throw Error("Путь занят");
+          throw Error("Path already in use");
         await app.fileManager.renameFile(entry.file, entry.path);
       } catch {
         failed.push(entry.file.path);
       }
     }
     if (failed.length)
-      throw Error("Не удалось вернуть файлы. Проверьте " + failed.join(", "));
+      throw Error("Could not restore these files: " + failed.join(", "));
     throw err;
   }
 }

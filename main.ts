@@ -301,13 +301,13 @@ export default class DayBrief extends Plugin {
     return planChange(this.app, this.settings.root, value);
   }
   async useRoot(plan: Plan, mode: Mode) {
-    if (this.changing) throw Error("Уже выполняется смена папки.");
+    if (this.changing) throw Error("A folder change is already in progress.");
     this.changing = true;
     try {
       await this.refresh(async () => {
         this.checkRoot(plan.to);
         if (folderName(this.settings.root) !== plan.from)
-          throw Error("Текущая папка уже изменилась.");
+          throw Error("The current folder has changed. Please start again.");
         await commitChange(this.app, plan, mode, async () => {
           const settings = { ...this.settings, root: plan.to };
           await this.saveData(settings);
@@ -320,12 +320,14 @@ export default class DayBrief extends Plugin {
     }
   }
   chooseRoot(done = () => {}) {
-    const m = modal(this.app, "Сменить корневую папку"),
+    const m = modal(this.app, "Change root folder"),
       el = m.contentEl;
     const start = () => {
       el.empty();
-      el.createDiv({ text: "Сейчас – " + folderName(this.settings.root) });
-      const input = field(el, "Папка внутри хранилища");
+      el.createDiv({
+        text: "Current folder: " + folderName(this.settings.root),
+      });
+      const input = field(el, "Folder in this vault");
       input.addClass("db-root");
       const list = el.createEl("datalist");
       list.id = "db-" + crypto.randomUUID();
@@ -337,15 +339,15 @@ export default class DayBrief extends Plugin {
       for (const path of dirs) list.createEl("option", { value: path });
       el.createDiv({
         cls: "wl-hint",
-        text: "Выберите папку или введите новый путь, например Работа/Журнал. На следующем шаге можно проверить список файлов.",
+        text: "Select a folder or enter a path such as Work/Journal. You can review the files before making changes.",
       });
       const actions = row(el);
-      button(actions, "Отмена", () => m.close());
+      button(actions, "Cancel", () => m.close());
       const proceed = button(
         actions,
-        "Далее",
+        "Next",
         async () => {
-          if (!input.value.trim()) throw Error("Введите путь к папке.");
+          if (!input.value.trim()) throw Error("Enter a folder path.");
           const plan = await this.prepareRoot(input.value);
           el.empty();
           el.createEl("strong", { text: plan.from + " → " + plan.to });
@@ -356,17 +358,17 @@ export default class DayBrief extends Plugin {
             group.createEl("summary", {
               text:
                 title +
-                " · записей " +
+                " · Entries: " +
                 entries.reduce((n, e) => n + e.rows, 0) +
-                " · дневников " +
+                " · Daily files: " +
                 (entries.length - reports) +
-                " · отчётов " +
+                " · Reports: " +
                 reports,
             });
             for (const e of entries) group.createDiv({ text: e.path });
           };
-          details("Текущий журнал", plan.source);
-          if (plan.existing.length) details("В выбранной папке", plan.existing);
+          details("Current journal", plan.source);
+          if (plan.existing.length) details("Selected folder", plan.existing);
           const note = el.createDiv({ cls: "wl-hint" });
           const bar = row(el);
           const apply = async (mode: Mode) => {
@@ -374,7 +376,7 @@ export default class DayBrief extends Plugin {
             const buttons = Array.from(bar.querySelectorAll("button"));
             buttons.forEach((b) => (b.disabled = true));
             note.setText(
-              mode === "move" ? "Перенос файлов…" : "Открытие журнала…",
+              mode === "move" ? "Moving files…" : "Opening journal…",
             );
             try {
               await this.useRoot(plan, mode);
@@ -388,31 +390,31 @@ export default class DayBrief extends Plugin {
             new Notice(
               "DayBrief · " +
                 (mode === "move"
-                  ? "Перенесено файлов: " + plan.source.length + " · "
+                  ? "Files moved: " + plan.source.length + " · "
                   : "") +
                 plan.to,
             );
           };
           if (plan.existing.length) {
             note.setText(
-              "В этой папке уже есть журнал. Можно открыть его без переноса или выбрать пустую папку.",
+              "This folder already contains a journal. Open it without moving files or choose an empty folder.",
             );
-            button(bar, "Открыть журнал", () => apply("open"), "mod-cta");
+            button(bar, "Open journal", () => apply("open"), "mod-cta");
           } else if (plan.conflict) {
             note.setText(
-              "Совпадают пути файлов. Перенос остановлен. Проверьте " +
+              "Cannot move files because the destination already exists. Check " +
                 plan.conflict,
             );
           } else {
             note.setText(
-              "Перенос переместит перечисленные файлы, включая личные записи. Новый журнал оставит все файлы на месте.",
+              "Moving the journal includes personal entries and saved reports. Starting a new journal leaves all files in place.",
             );
             if (plan.source.length)
-              button(bar, "Перенести всё", () => apply("move"), "mod-cta");
-            button(bar, "Начать новый журнал", () => apply("new"));
+              button(bar, "Move all files", () => apply("move"), "mod-cta");
+            button(bar, "Start a new journal", () => apply("new"));
           }
-          button(bar, "Назад", start);
-          button(bar, "Отмена", () => m.close());
+          button(bar, "Back", start);
+          button(bar, "Cancel", () => m.close());
         },
         "mod-cta",
       );
@@ -435,14 +437,14 @@ export default class DayBrief extends Plugin {
           parts.slice(0, i).join("/"),
         ) instanceof TFile
       )
-        throw Error("Этот путь занят файлом. Выберите папку.");
+        throw Error("A file already uses this path. Choose a folder.");
     }
     if (
       this.app.workspace
         .getLeavesOfType(VIEW)
         .some((l) => l.view instanceof Journal && l.view.hasDraft())
     )
-      throw Error("Сначала сохраните изменения в журнале или отчёте.");
+      throw Error("Save your journal or report changes first.");
   }
   journalPath(day: string) {
     const current = pathFor(day, this.settings.root);

@@ -2,7 +2,9 @@
 
 [Руководство на русском](README.ru.md) · [Download the latest release](https://github.com/AndreyKolygin/obsidian-daybrief/releases/latest)
 
-DayBrief turns a daily work journal into editable Markdown reports in Obsidian. The interface is in Russian. Requires Obsidian 1.13.0 or later.
+DayBrief turns a daily work journal into editable Markdown reports in Obsidian. Settings are in English. The journal, commands and report headings are in Russian. Requires Obsidian 1.13.0 or later.
+
+![DayBrief journal with a quick entry, week navigation, project filters and task statuses](docs/screenshots/journal.jpg)
 
 ## Capture a day
 
@@ -19,11 +21,29 @@ Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions
 | @ Planning session | Meeting |
 | ? Try a shorter demo | Note |
 
+For a compact view, go to **Settings → DayBrief → Journal → Open journal in** and choose **Left sidebar** or **Right sidebar**.
+
+![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar.jpg)
+
+## Close the workday
+
 Reschedule an entry directly or use **Завершить рабочий день** to review unfinished tasks together. Follow the date links to trace an item across days.
+
+![End-of-day review with three tasks selected for tomorrow and an editable report](docs/screenshots/close.jpg)
 
 ## Prepare a report
 
 Use **Подготовить отчёт** to choose a day, week, month or custom range and optionally a project. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
+
+![Weekly report for Atlas and Studio with the personal reminder excluded](docs/screenshots/report.jpg)
+
+## Set your defaults
+
+Under **Settings → DayBrief → New entries**, choose **Personal**, **Work** or **By entry type**. The last option lets you choose which types count as work under **Reports**. You can hide the category controls and keep your defaults.
+
+![English settings for storage, sidebar placement, new entries, reports and weekend handling](docs/screenshots/settings.jpg)
+
+The screenshots show a demo journal in a browser preview using DayBrief and Obsidian styles. The settings preview uses the plugin’s setting definitions. Appearance varies by theme and device.
 
 ## Storage and privacy
 

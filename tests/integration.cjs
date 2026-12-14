@@ -241,6 +241,21 @@ test("Настройки, повторное открытие и синхрон�
     p.tab.getSettingDefinitions().flatMap((g) => g.items).length,
     12,
   );
+  const groups = p.tab.getSettingDefinitions();
+  assert.equal(
+    groups.map((g) => g.heading).join("|"),
+    "Storage|Journal|New entries|Reports|End of day",
+  );
+  for (const group of groups)
+    for (const item of group.items) {
+      const { name, desc, control } = item;
+      assert.doesNotMatch(JSON.stringify({ name, desc, control }), /[а-яё]/i);
+      if (control?.key === "kind")
+        assert.equal(
+          Object.values(control.options).join("|"),
+          "Done|Planned|In progress|Blocker|Meeting|Note",
+        );
+    }
   for (const [k, v] of Object.entries({
     place: "right",
     kind: "5",
@@ -355,10 +370,10 @@ test("Перенос из DayBrief и Worklog, отмена и защита от
   vault.create("DayBrief/2022/01/2022-01-02.md", "Другой дневник");
   p.chooseRoot();
   dialog.all().find((e) => e.tag === "input").value = target;
-  await dialog.btn("Далее").onclick();
-  assert(dialog.btn("Перенести всё"));
-  assert(dialog.btn("Начать новый журнал"));
-  await dialog.btn("Отмена").onclick();
+  await dialog.btn("Next").onclick();
+  assert(dialog.btn("Move all files"));
+  assert(dialog.btn("Start a new journal"));
+  await dialog.btn("Cancel").onclick();
   assert.equal(saved.root, "DayBrief");
   const conflict = await p.prepareRoot("Работа/Проект А");
   await assert.rejects(p.useRoot(conflict, "move"));
@@ -368,8 +383,8 @@ test("Перенос из DayBrief и Worklog, отмена и защита от
   assert(plan.source.some((e) => e.path.startsWith("Worklog/")));
   p.chooseRoot();
   dialog.all().find((e) => e.tag === "input").value = target;
-  await dialog.btn("Далее").onclick();
-  await dialog.btn("Перенести всё").onclick();
+  await dialog.btn("Next").onclick();
+  await dialog.btn("Move all files").onclick();
   assert.equal(saved.root, target);
   assert.equal(p.rows.length, before);
   for (const path of paths.filter((x) => /^(DayBrief|Worklog)\//.test(x))) {
@@ -407,7 +422,7 @@ test("Откат при ошибке переименования или сох�
   assert.deepEqual([...files.keys()].sort(), initial);
   assert.equal(p.settings.root, plan.from);
   vault.create("Другой журнал/Reports/2026-01-01.md", "data");
-  await assert.rejects(p.useRoot(plan, "move"), /изменился/);
+  await assert.rejects(p.useRoot(plan, "move"), /have changed/);
   assert.equal(files.get("Другой журнал/Reports/2026-01-01.md").data, "data");
 });
 test("Переключение рабочей и личной записи в списке", async () => {
