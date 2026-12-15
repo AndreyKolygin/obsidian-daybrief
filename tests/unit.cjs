@@ -270,3 +270,17 @@ test("Preserve Markdown across journal and project report", () => {
   assert.equal(read(append("", [r]), a)[0].t, r.t);
   assert.ok(report([r], a, a).includes("- **CRM**\n  - [ ] **task**"));
 });
+test("Task offsets skip fenced examples and preserve nested and repeated labels", () => {
+  const { taskMarkers } = require("../format");
+  const text =
+    "🔵 Notes\n- [ ] Same\n  * [X] Same\n~~~md\n- [ ] skip\n~~~\n1. [x] Third\n> - [ ] Fourth";
+  assert.deepEqual(
+    taskMarkers(text).map((t) => [text[t.offset], t.label]),
+    [
+      [" ", "Same"],
+      ["X", "Same"],
+      ["x", "Third"],
+      [" ", "Fourth"],
+    ],
+  );
+});

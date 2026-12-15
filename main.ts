@@ -1,5 +1,5 @@
 import { Drafts, Draft } from "./drafts";
-import { attachEditor, renderMarkdown } from "./markdown";
+import { attachEditor, renderMarkdown, TaskControls } from "./markdown";
 import { wikiPicker } from "./wiki";
 import { planChange, commitChange, folderName, Mode, Plan } from "./migration";
 import { defaults, PreferencesTab, Place, nextDay, include } from "./settings";
@@ -118,7 +118,13 @@ function projects(rows: Row[]) {
     a.localeCompare(b, "en"),
   );
 }
-function noteText(el: Box, text: string, plugin: DayBrief, source: string) {
+function noteText(
+  el: Box,
+  text: string,
+  plugin: DayBrief,
+  source: string,
+  tasks?: TaskControls,
+) {
   const app = plugin.app;
   const parts = linkParts(text);
   const box = el.createDiv({ cls: "db-note" });
@@ -127,7 +133,14 @@ function noteText(el: Box, text: string, plugin: DayBrief, source: string) {
     /[\n*_`~=#>]|^\s*(?:[-+] |\d+[.)] )/.test(text)
   ) {
     box.setText(text);
-    void renderMarkdown(app, box, text, source, plugin.settings.compactLists);
+    void renderMarkdown(
+      app,
+      box,
+      text,
+      source,
+      plugin.settings.compactLists,
+      tasks,
+    );
     return;
   }
   if (parts.length === 1 && !parts[0].href && !parts[0].wiki) {
@@ -688,20 +701,64 @@ export default class DayBrief extends Plugin {
       if (md.includes(closed) || md.includes("<!-- worklog:closed -->"))
         done.add(match[3]);
     }
+    // The vault also reports our own writes. Keep the existing row references
+    // and DOM when that notification brings no new journal data.
+    if (
+      rows.length === this.rows.length &&
+      rows.every(
+        (r, i) => r.day === this.rows[i].day && r.raw === this.rows[i].raw,
+      ) &&
+      done.size === this.finished.size &&
+      [...done].every((day) => this.finished.has(day))
+    )
+      return false;
     this.rows = rows;
     this.finished = done;
+    return true;
+  }
+  private enqueue(run: () => Promise<void>) {
+    const op = this.chain.then(run);
+    this.chain = op.catch(() => {});
+    return op;
   }
   refresh(write?: () => Promise<void>) {
-    const op = this.chain.then(async () => {
+    return this.enqueue(async () => {
       if (write) await write();
-      await this.scan();
-      if (this.live)
+      const changed = await this.scan();
+      if (this.live && (changed || write))
         this.app.workspace.getLeavesOfType(VIEW).forEach((l) => {
           if (l.view instanceof Journal) l.view.update();
         });
     });
-    this.chain = op.catch(() => {});
-    return op;
+  }
+  saveTask(current: () => Row, offset: number, checked: boolean) {
+    return this.enqueue(async () => {
+      const old = current();
+      const index = this.rows.indexOf(old);
+      if (index < 0 || !old.raw)
+        throw Error("The entry changed. Please try again.");
+      if ((old.t[offset] !== " ") === checked) return;
+      const next = {
+        ...old,
+        t:
+          old.t.slice(0, offset) +
+          (checked ? "x" : " ") +
+          old.t.slice(offset + 1),
+      };
+      await this.patch(old.day, (md) => {
+        const updated = replace(md, old, next);
+        const saved = read(updated, old.day).find((r) => r.id === old.id);
+        if (!saved || saved.t !== next.t)
+          throw Error("Could not save this task.");
+        next.raw = saved.raw;
+        return updated;
+      });
+      this.rows[index] = next;
+      if (this.live)
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
+          if (leaf.view instanceof Journal) leaf.view.taskUpdated(old, next);
+        }
+    });
   }
   async folder(path: string) {
     const v = this.app.vault;
@@ -1328,6 +1385,27 @@ class Journal extends ItemView {
   private heading?: Box;
   private captureInput?: HTMLTextAreaElement;
   private refreshList?: () => void;
+  private taskViews = new Map<Row, (next: Row) => void>();
+  taskUpdated(old: Row, next: Row) {
+    if (this.summary) {
+      this.refreshList?.();
+      return;
+    }
+    const matches = (x: Row) =>
+      (x.t + " " + x.p)
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .includes(this.query.trim().toLowerCase());
+    if (this.query && matches(old) !== matches(next)) {
+      this.refreshList?.();
+      return;
+    }
+    const update = this.taskViews.get(old);
+    if (!update) return;
+    this.taskViews.delete(old);
+    this.taskViews.set(next, update);
+    update(next);
+  }
   private draft?: HTMLTextAreaElement;
   private generated = "";
   private today = iso();
@@ -1484,6 +1562,7 @@ class Journal extends ItemView {
   }
   private draw() {
     this.releaseDrafts();
+    this.taskViews.clear();
     const el = this.contentEl;
     el.empty();
     this.captureInput = undefined;
@@ -1794,6 +1873,7 @@ class Journal extends ItemView {
           " · " +
           rows.length,
       );
+      this.taskViews.clear();
       list.empty();
       if (!rows.length)
         list.createDiv({
@@ -1806,23 +1886,45 @@ class Journal extends ItemView {
       const next = new Map<string, string>();
       for (const x of all) if (x.from) next.set(x.id + x.from, x.day);
       let targetItem: HTMLElement | undefined;
-      for (const x of rows) {
+      for (let x of rows) {
         const item = row(list, "wl-item"),
           dest = next.get(x.id + x.day);
         if (this.target?.id === x.id && this.target.day === x.day)
           targetItem = item;
 
-        const kind = select(item, types, x.k, "Change status", async (k) => {
+        const labels = item.createDiv({ cls: "db-labels" });
+        const kind = select(labels, types, x.k, "Change status", async (k) => {
           await this.plugin.change(x, { ...x, k });
         });
         kind.className = "wl-status wl-k" + x.k;
         kind.disabled = !!dest;
         const body = item.createDiv({ cls: "wl-text" });
-        noteText(body, x.t, this.plugin, this.plugin.journalPath(x.day));
-        const info = item.createDiv({ cls: "wl-muted db-info" });
+        const tasks: TaskControls = {
+          text: () => x.t,
+          save: (offset, checked) =>
+            this.plugin.saveTask(() => x, offset, checked),
+        };
+        if (!dest)
+          this.taskViews.set(x, (next) => {
+            x = next;
+            tasks.sync?.();
+          });
+        noteText(
+          body,
+          x.t,
+          this.plugin,
+          this.plugin.journalPath(x.day),
+          dest ? undefined : tasks,
+        );
+        if (x.p) {
+          const project = body.createDiv({ cls: "db-entry-project" });
+          setIcon(project.createSpan(), "folder");
+          project.createSpan({ text: x.p });
+        }
+        const info = body.createDiv({ cls: "wl-muted db-info" });
         const from = x.from;
         const visibility = select(
-          info,
+          labels,
           ["Personal", "Work"],
           Number(x.share),
           "Change entry category",
@@ -1838,7 +1940,7 @@ class Journal extends ItemView {
           },
         );
         visibility.hidden = !this.plugin.settings.showCategories;
-        info.hidden = visibility.hidden && !q && !x.p && !from && !dest;
+        info.hidden = !q && !from && !dest;
         visibility.className =
           "db-visibility " + (x.share ? "db-work" : "db-private");
         visibility.setAttribute(
@@ -1847,7 +1949,6 @@ class Journal extends ItemView {
             ? "Work · Included in reports"
             : "Personal · Excluded from reports",
         );
-        if (x.p) info.createSpan({ text: x.p });
         if (from) {
           const back = button(
             info,

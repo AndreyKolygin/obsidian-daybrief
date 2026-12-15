@@ -126,3 +126,36 @@ export function editMarkdown(
     selected.length,
   );
 }
+
+// Keep source offsets so identical task labels can be toggled independently.
+export function taskMarkers(text: string) {
+  const markers: { offset: number; label: string }[] = [];
+  let fence = "";
+  for (const match of text.matchAll(/^.*$/gm)) {
+    const line = match[0].replace(/^(?:[ \t]*>[ \t]?)*[ \t]*/, "");
+    if (fence) {
+      if (
+        line.startsWith(fence) &&
+        line
+          .trimEnd()
+          .split("")
+          .every((c) => c === fence[0])
+      )
+        fence = "";
+      continue;
+    }
+    const delimiter = /^(`{3,}|~{3,})/.exec(line);
+    if (delimiter) {
+      fence = delimiter[1];
+      continue;
+    }
+    const task = /^(?:[-+*]|\d+[.)])[ \t]+\[[^\]]\](?=[ \t]|$)/.exec(line);
+    if (task)
+      markers.push({
+        offset:
+          match.index + match[0].length - line.length + task[0].length - 2,
+        label: line.slice(task[0].length).trim(),
+      });
+  }
+  return markers;
+}

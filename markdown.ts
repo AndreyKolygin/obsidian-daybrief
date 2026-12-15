@@ -1,6 +1,12 @@
-import { App, Component, MarkdownRenderer, setIcon } from "obsidian";
-import { actions, editMarkdown, Action } from "./format";
+import { App, Component, MarkdownRenderer, Notice, setIcon } from "obsidian";
+import { actions, editMarkdown, Action, taskMarkers } from "./format";
 import type { Preferences } from "./settings";
+
+export interface TaskControls {
+  text: () => string;
+  save: (offset: number, checked: boolean) => Promise<void>;
+  sync?: () => void;
+}
 
 // Keep the rendered copy independent of the source file and its task handlers.
 export async function renderMarkdown(
@@ -9,6 +15,7 @@ export async function renderMarkdown(
   text: string,
   path: string,
   compact: boolean,
+  tasks?: TaskControls,
 ) {
   const owner = new Component();
   const staging = box.ownerDocument.createElement("div");
@@ -20,6 +27,64 @@ export async function renderMarkdown(
     for (const input of result.querySelectorAll("input")) {
       input.disabled = true;
       input.tabIndex = -1;
+    }
+    if (tasks) {
+      const inputs = Array.from(
+        result.querySelectorAll<HTMLInputElement>(
+          "input.task-list-item-checkbox",
+        ),
+      ).filter((i) => !i.closest(".internal-embed"));
+      const markers = taskMarkers(text);
+      // Never guess which Markdown line to change if a renderer added or omitted tasks.
+      if (
+        inputs.length === markers.length &&
+        inputs.every((i, n) => i.checked === (text[markers[n].offset] !== " "))
+      ) {
+        const pending = new Set<HTMLInputElement>();
+        const paint = (input: HTMLInputElement, checked: boolean) => {
+          if (input.checked !== checked) input.checked = checked;
+          const li = input.closest("li.task-list-item");
+          li?.classList.toggle("is-checked", checked);
+          li?.setAttribute("data-task", checked ? "x" : " ");
+        };
+        tasks.sync = () => {
+          const latest = tasks.text();
+          inputs.forEach((input, n) => {
+            const mark = latest[markers[n].offset];
+            if (!pending.has(input) && /[ xX]/.test(mark))
+              paint(input, mark !== " ");
+          });
+        };
+        inputs.forEach((i, n) => {
+          const task = markers[n];
+          if (!/[ xX]/.test(text[task.offset])) return;
+          i.disabled = false;
+          i.tabIndex = 0;
+          i.setAttribute("aria-label", task.label || "Task " + (n + 1));
+          i.onclick = (e) => {
+            e.stopPropagation();
+            if (pending.has(i)) e.preventDefault();
+          };
+          i.onchange = async (e) => {
+            e.stopPropagation();
+            pending.add(i);
+            paint(i, i.checked);
+            try {
+              await tasks.save(task.offset, i.checked);
+            } catch (error) {
+              new Notice(
+                error instanceof Error
+                  ? error.message
+                  : "Could not save this task.",
+              );
+            } finally {
+              pending.delete(i);
+              tasks.sync?.();
+            }
+          };
+        });
+        tasks.sync();
+      }
     }
     for (const a of result.querySelectorAll<HTMLAnchorElement>("a")) {
       const target = a.getAttribute("data-href");

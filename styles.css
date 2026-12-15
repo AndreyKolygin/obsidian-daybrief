@@ -549,7 +549,7 @@
   gap: 2px 5px;
   overflow-wrap: anywhere;
 }
-.wl .db-info select.db-visibility {
+.wl .db-labels select.db-visibility {
   padding: 0 5px;
   height: 21px;
   font-size: 11px;
@@ -559,11 +559,11 @@
   background: var(--background-secondary);
   color: var(--text-muted);
 }
-.wl .db-info select.db-work {
+.wl .db-labels select.db-work {
   background: color-mix(in srgb, var(--wl-purple) 9%, transparent);
   color: var(--text-accent);
 }
-.wl .db-info select.db-visibility:hover {
+.wl .db-labels select.db-visibility:hover {
   box-shadow: inset 0 0 0 1px var(--text-accent);
 }
 
@@ -600,7 +600,7 @@
   outline: 2px solid var(--text-accent);
   outline-offset: 1px;
 }
-.wl .db-info select.db-visibility {
+.wl .db-labels select.db-visibility {
   width: 81px;
   min-width: 0;
   flex: none;
@@ -609,7 +609,7 @@
   background-position: right 4px center;
   cursor: pointer;
 }
-.wl .db-info select.db-work {
+.wl .db-labels select.db-work {
   background-color: color-mix(in srgb, var(--wl-purple) 10%, transparent);
 }
 .db-side .wl-capture .wl-controls {
@@ -644,14 +644,44 @@
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr) 80px;
   gap: 4px 10px;
-  align-items: center;
-  padding: 5px 10px;
+  align-items: start;
+  padding: 7px 10px;
   margin: 0;
 }
 .wl-main .wl-item .wl-text {
   min-width: 0;
-  line-height: 1.35;
+  font-size: 14px;
+  line-height: 1.42;
   order: 0;
+}
+.wl-main .db-labels {
+  grid-area: 1/1;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.wl-main .db-labels select.db-visibility {
+  width: 100%;
+  padding-inline-start: 10px;
+  height: 22px;
+}
+.wl-main .db-entry-project {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-muted);
+  --icon-size: 13px;
+}
+.wl-main .db-entry-project svg {
+  vertical-align: -2px;
+}
+.wl-main .db-entry-project span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .wl-main .wl-item .wl-status {
   min-width: 0;
@@ -691,6 +721,7 @@
   white-space: nowrap;
 }
 .wl-main .db-info {
+  margin-top: 2px;
   font-size: 11px;
   line-height: 1.3;
   min-width: 0;
@@ -706,28 +737,17 @@
 }
 .db-side .wl-list .wl-item {
   grid-template-columns: 87px minmax(0, 1fr) 70px;
-  gap: 2px 3px;
-  padding: 6px 0;
+  gap: 3px 6px;
+  padding: 7px 0;
 }
 .db-side .wl-item .wl-text {
-  grid-column: 1/3;
-  grid-row: 1;
+  grid-area: 1/2;
   font-size: 13px;
 }
 .db-side .wl-item .wl-status {
-  grid-column: 1;
-  grid-row: 2;
   height: 23px;
   font-size: 11px;
   padding: 0 14px 0 5px;
-}
-.db-side .wl-item .db-info {
-  grid-column: 2;
-  grid-row: 2;
-  margin: 0;
-}
-.db-side .wl-item .db-tools {
-  grid-row: 1/3;
 }
 .db-side .db-tools button.wl-icon {
   width: 22px;
@@ -864,21 +884,8 @@
 .db-center .wl-list + .wl-row {
   margin: 8px 0;
 }
-.db-center .wl-item .wl-status {
-  grid-column: 1;
-  grid-row: 1 / 3;
-}
-.db-center .wl-item .db-tools {
-  grid-column: 3;
-  grid-row: 1 / 3;
-}
 .db-center .wl-item .wl-text {
-  grid-column: 2;
-  grid-row: 1;
-}
-.db-center .wl-item .db-info {
-  grid-column: 2;
-  grid-row: 2;
+  grid-area: 1/2;
 }
 .db-center .wl-item:hover {
   background: var(--background-modifier-hover);
@@ -906,31 +913,30 @@
   }
 }
 @container (max-width:510px) {
-  .db-center .wl-list .wl-item {
-    grid-template-columns: minmax(0, 1fr) 78px;
-    gap: 3px 6px;
-    padding: 6px 7px;
+  .wl-main .wl-list .wl-item {
+    grid-template-columns: minmax(0, 1fr) 72px;
+    gap: 5px 6px;
+    padding: 7px 5px;
   }
-  .db-center .wl-item .wl-text {
-    grid-row: 1;
-    grid-column: 1;
+  .wl-main .wl-item .db-labels {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    grid-area: 1/1;
   }
-  .db-center .wl-item .wl-status {
-    grid-column: 1;
-    grid-row: 2;
-    width: 94px;
-    align-self: start;
+  .wl-main .wl-item .db-labels select.wl-status,
+  .wl-main .wl-item .db-labels select.db-visibility {
+    width: 92px;
     height: 23px;
+    padding: 0 14px 0 5px;
     font-size: 11px;
+    flex: none;
   }
-  .db-center .wl-item .db-info {
-    grid-column: 1;
-    grid-row: 2;
-    margin: 0 0 0 99px;
+  .wl-main .wl-item .db-tools {
+    grid-area: 1/2 / span 2;
   }
-  .db-center .wl-item .db-tools {
-    grid-column: 2;
-    grid-row: 1/3;
+  .wl-main .wl-item .wl-text {
+    grid-area: 2/1;
   }
   .db-center .wl-controls .db-category {
     order: 1;
@@ -956,10 +962,6 @@
   .db-center .wl-top h2 {
     font-size: 14px;
   }
-}
-.db-side .wl-item .db-info select.db-visibility {
-  width: 76px;
-  padding-inline: 3px 14px;
 }
 .db-center .db-actions input[type="search"] {
   order: 0;
@@ -1124,7 +1126,7 @@
 body .wl [hidden],
 body .wl.wl-main .wl-row[hidden],
 .wl .wl-capture .wl-controls .db-category[hidden],
-.wl .wl-item .db-info select[hidden],
+.wl .wl-item .db-labels select[hidden],
 .wl .wl-item .db-info[hidden],
 .wl .db-filters select[hidden] {
   display: none;
@@ -1186,15 +1188,15 @@ body .wl.wl-main .wl-row[hidden],
   opacity: 0.45;
   cursor: default;
 }
-@container (max-width:265px) {
-  .db-side .wl-item .db-info {
-    grid-column: 2/-1;
+@container (max-width:300px) {
+  .wl-main .wl-list .wl-item .wl-text {
+    grid-column: 1/-1;
   }
-  .db-side .wl-item .db-tools {
+  .wl-main .wl-list .wl-item .db-tools {
     grid-row: 1;
   }
-  .db-side .wl-list .wl-item {
-    grid-template-columns: 87px minmax(0, 1fr) 70px;
+  .wl-main .wl-item .db-labels select.db-visibility {
+    width: 75px;
   }
 }
 
@@ -1327,12 +1329,60 @@ body .wl.wl-main .wl-row[hidden],
   margin-block: 0;
   padding-block: 0;
 }
+/* Journal entries share one text rhythm. Obsidian also indents each li. */
+.wl .db-note .db-md.markdown-rendered {
+  --p-spacing: 0.3em;
+  --list-spacing: 0.1em;
+  line-height: inherit;
+}
+.wl .db-note .db-md :is(p, li, a, strong, em, mark) {
+  font-size: inherit;
+  line-height: inherit;
+}
+.wl .db-note .db-md :is(ul, ol) {
+  padding-inline-start: 1.9em;
+  margin-block: 0.3em;
+}
+.wl .db-note .db-md.db-dense :is(ul, ol) {
+  padding-inline-start: 1.5em;
+  margin-block: 0.12em;
+}
+.wl .db-note .db-md :is(ul, ol) > li {
+  margin-inline-start: 0;
+}
+.wl .db-note .db-md :is(ol[start], ol:has(> li:nth-child(10))) {
+  padding-inline-start: 2em;
+}
+.wl
+  .db-note
+  .db-md
+  :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6):first-child {
+  margin-block-start: 0;
+}
+.wl
+  .db-note
+  .db-md
+  :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6):last-child {
+  margin-block-end: 0;
+}
 .wl .db-md pre {
   overflow-x: auto;
   white-space: pre;
   max-width: 100%;
 }
-.wl .db-md input[type="checkbox"] {
+.wl-main .db-note .db-md input.task-list-item-checkbox {
+  --checkbox-size: 15px;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  margin-inline: -1.5em 0.4em;
+  font-size: inherit;
+  vertical-align: -2px;
+}
+.wl .db-md input[type="checkbox"]:enabled {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.wl .db-md input[type="checkbox"]:disabled {
   pointer-events: none;
   opacity: 1;
 }

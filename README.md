@@ -4,11 +4,11 @@
 
 Log work as it happens, carry unfinished tasks forward and turn the week’s entries into a Markdown report. Mark personal reminders as **Personal** to keep them out of generated reports.
 
-[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.10.0](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.10.0)
+[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.10.1](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.10.1)
 
 Requires Obsidian 1.13.0 or later. The interface and report headings are in English.
 
-![DayBrief journal with a quick entry, week navigation, project filters and task statuses](docs/screenshots/journal-en.jpg)
+![DayBrief journal with a quick entry, week navigation, project filters and an interactive checklist](docs/screenshots/journal-en.jpg)
 
 ## Capture a day
 
@@ -27,15 +27,21 @@ Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions
 
 For a compact view, go to **Settings → DayBrief → Journal → Open journal in** and choose **Left sidebar** or **Right sidebar**.
 
+The status and Work or Personal label sit together. The project name appears below the text so long names can wrap. In the sidebar, the labels move above the text to leave more room for your notes.
+
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
 ## Format an entry
 
-Select text and use the toolbar for emphasis, highlights, links, lists, quotes or code. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link. Markdown checkboxes inside an entry are read-only.
+Select text and use the toolbar for emphasis, highlights, links, lists, quotes or code. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link.
 
 Use the eye button to toggle **Live Preview**. It starts off and remembers your choice. The preview stays below the editor while you type.
 
 ![Markdown source, formatting toolbar and live preview of a launch checklist](docs/screenshots/format-en.jpg)
+
+### Check off tasks in the journal
+
+Start a line with `- [ ] ` and save the entry. Click the checkbox to mark the task complete or click again to reopen it. DayBrief updates the Markdown in place without changing the status of the whole entry. After moving an entry, use the date link to reach the latest copy. Earlier copies stay read-only.
 
 ## Recover a draft
 
@@ -59,7 +65,7 @@ Use the calendar icon to reschedule one entry, or open **End workday** to review
 
 Use **Prepare report** to choose a day, week, month or custom range and optionally a project. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
 
-![Weekly report for Atlas and Studio with the personal reminder excluded](docs/screenshots/report-en.jpg)
+![Weekly report filtered to Atlas with a checklist under Planned](docs/screenshots/report-en.jpg)
 
 ## Set your defaults
 

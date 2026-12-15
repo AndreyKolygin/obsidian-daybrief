@@ -56,7 +56,12 @@ class MockElement {
   all() {
     return [this, ...this.children.flatMap((c) => c.all())];
   }
+  closest() {
+    return null;
+  }
   querySelectorAll(s) {
+    if (s === "input.task-list-item-checkbox")
+      return this.all().filter((e) => e.cls === "task-list-item-checkbox");
     return this.all().filter((e) => e.tag === s);
   }
   querySelector(s) {
@@ -168,6 +173,13 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
     MarkdownRenderer: {
       render(app, text, el) {
         el.setText(text);
+        for (const task of text.matchAll(/^ *- \[([ xX])\] /gm)) {
+          const check = el.createEl("input", {
+            type: "checkbox",
+            cls: "task-list-item-checkbox",
+          });
+          check.checked = task[1] !== " ";
+        }
       },
     },
     PluginSettingTab,
@@ -1180,7 +1192,7 @@ test("Empty day and completed day hide destination, Cancel makes no journal chan
   );
   assert.ok(dialog.querySelector(".db-end-date").hidden);
 });
-test("Journal and sidebar keep category and project before both transfer links", async () => {
+test("Journal and sidebar group labels, project and both transfer links", async () => {
   const p = await draftPlugin(undefined, { showCategories: true });
   const days = ["2026-12-13", "2026-12-14", "2026-12-16"];
   for (const root of [workspace.rootSplit, workspace.rightSplit]) {
@@ -1197,18 +1209,113 @@ test("Journal and sidebar keep category and project before both transfer links",
       }));
       const v = draftView(p, days[1], root);
       const info = v.contentEl.all().find((e) => e.cls === "wl-muted db-info");
+      const labels = v.contentEl.querySelector(".db-labels");
       assert.deepEqual(
-        info.children.map((e) =>
-          e.tag === "select" ? e.children[e.selectedIndex].text : e.textContent,
-        ),
-        [
-          share ? "Work" : "Personal",
-          "ATC",
-          "↪ From " + days[0],
-          "→ " + days[2],
-        ],
+        labels.children.map((e) => e.children[e.selectedIndex].text),
+        ["Planned", share ? "Work" : "Personal"],
+      );
+      assert.equal(
+        v.contentEl.querySelector(".db-entry-project").children[1].textContent,
+        "ATC",
+      );
+      assert.deepEqual(
+        info.children.map((e) => e.textContent),
+        ["↪ From " + days[0], "→ " + days[2]],
       );
       await v.onClose();
     }
   }
+});
+test("Check and uncheck an individual task in a saved entry across restarts", async () => {
+  const root = "Journal task toggle";
+  const p = await draftPlugin(undefined, { root });
+  const text = "Review\n- [ ] Same\n  - [x] Nested\n- [ ] Same";
+  p.quick(text);
+  await dialog.btn("Log ↵").onclick();
+  const entry = p.rows[0];
+  const v = draftView(p, entry.day);
+  leaves.push({ view: v });
+  await Promise.resolve();
+  const boxes = () =>
+    v.contentEl.querySelectorAll("input.task-list-item-checkbox");
+  assert.equal(boxes().length, 3);
+  const task = boxes()[2];
+  assert.equal(task.disabled, false);
+  task.checked = true;
+  await task.onchange({ stopPropagation() {} });
+  const copy = await draftPlugin(p.app, { root });
+  assert.equal(
+    copy.rows[0].t,
+    "Review\n- [ ] Same\n  - [x] Nested\n- [x] Same",
+  );
+  assert.equal(copy.rows[0].id, entry.id);
+  const side = draftView(copy, entry.day, workspace.rightSplit);
+  leaves.push({ view: side });
+  await Promise.resolve();
+  const last = side.contentEl.querySelectorAll(
+    "input.task-list-item-checkbox",
+  )[2];
+  assert.equal(last.checked, true);
+  last.checked = false;
+  await last.onchange({ stopPropagation() {} });
+  assert.equal(copy.rows[0].t, text);
+  const first = side.contentEl.querySelectorAll(
+    "input.task-list-item-checkbox",
+  )[0];
+  const file = files.get(copy.journalPath(entry.day));
+  file.data = file.data.replace("Review", "External change");
+  first.checked = true;
+  await first.onchange({ stopPropagation() {} });
+  assert.equal(first.checked, false);
+  assert.ok(file.data.includes("External change"));
+});
+test("Toggling tasks retains both panes through the vault event and respects external edits", async () => {
+  let modified;
+  const localVault = {
+    ...vault,
+    on(name, callback) {
+      if (name === "modify") modified = callback;
+    },
+    process(file, fn) {
+      vault.process(file, fn);
+      modified(file);
+    },
+  };
+  const p = await draftPlugin(
+    { vault: localVault, workspace },
+    { root: "Stable checkbox test" },
+  );
+  p.quick("Tasks\n- [ ] First\n- [ ] Second");
+  await dialog.btn("Log ↵").onclick();
+  const day = p.rows[0].day;
+  const main = draftView(p, day),
+    side = draftView(p, day, workspace.rightSplit);
+  leaves.push({ view: main }, { view: side });
+  await Promise.resolve();
+  const boxes = (v) =>
+    v.contentEl.querySelectorAll("input.task-list-item-checkbox");
+  const left = boxes(main),
+    right = boxes(side);
+  const toggle = async (box) => {
+    box.checked = !box.checked;
+    await box.onchange({ stopPropagation() {} });
+  };
+  await Promise.all([toggle(left[0]), toggle(right[1])]);
+  assert.equal(p.rows[0].t, "Tasks\n- [x] First\n- [x] Second");
+  assert.equal(boxes(main)[0], left[0]);
+  assert.equal(boxes(side)[1], right[1]);
+  assert.ok(left[1].checked && right[0].checked);
+  await toggle(right[0]);
+  await new Promise((resolve) => setTimeout(resolve, 430));
+  await p.refresh();
+  assert.equal(boxes(main)[0], left[0]);
+  assert.equal(boxes(side)[0], right[0]);
+  assert.equal(left[0].checked, false);
+  assert.equal(p.rows[0].t, "Tasks\n- [ ] First\n- [x] Second");
+  const file = files.get(p.journalPath(day));
+  file.data = file.data.replace("First", "Edited elsewhere");
+  modified(file);
+  await new Promise((resolve) => setTimeout(resolve, 430));
+  assert.ok(p.rows[0].t.includes("Edited elsewhere"));
+  assert.equal(boxes(main)[0].attr["aria-label"], "Edited elsewhere");
 });
