@@ -4,7 +4,7 @@
 
 Log work as it happens, carry unfinished tasks forward and turn the week’s entries into a Markdown report. Mark personal reminders as **Personal** to keep them out of generated reports.
 
-[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.10.1](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.10.1)
+[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.10.2](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.10.2)
 
 Requires Obsidian 1.13.0 or later. The interface and report headings are in English.
 

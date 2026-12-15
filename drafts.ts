@@ -157,6 +157,7 @@ export class Drafts {
     };
     function display(text: string, restore = false) {
       status.setText(text);
+      bar.setAttribute("data-empty", String(!text));
       restoreButton.hidden = !restore;
       discard.hidden = !text;
     }

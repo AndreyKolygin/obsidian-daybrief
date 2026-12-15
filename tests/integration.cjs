@@ -10,7 +10,10 @@ class MockElement {
     this.validity = { valid: true };
   }
   get ownerDocument() {
-    return { activeElement: null, createElement: () => new MockElement() };
+    return {
+      activeElement: null,
+      createDocumentFragment: () => new MockElement(),
+    };
   }
   contains(e) {
     return this.all().includes(e);
@@ -1159,7 +1162,11 @@ test("End day review preserves choices across sections and only carries checked 
   checks[1].checked = false;
   checks[1].onchange();
   const report = dialog.querySelector(".wl-draft");
+  const draftBar = dialog.querySelector(".db-drafts");
+  assert.equal(draftBar.attr["data-empty"], "true");
   report.value = "unfinished report";
+  report.listenerinput();
+  assert.equal(draftBar.attr["data-empty"], "false");
   for (const i of [1, 2, 0]) {
     await tabs[i].onclick();
     assert.equal(panes[i].hidden, false);

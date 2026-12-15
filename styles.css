@@ -1350,7 +1350,7 @@ body .wl.wl-main .wl-row[hidden],
 .wl .db-note .db-md :is(ul, ol) > li {
   margin-inline-start: 0;
 }
-.wl .db-note .db-md :is(ol[start], ol:has(> li:nth-child(10))) {
+.wl .db-note .db-md :is(ol[start], ol.db-long-list) {
   padding-inline-start: 2em;
 }
 .wl
@@ -1611,10 +1611,10 @@ body .wl.wl-main .wl-row[hidden],
 .db-end .db-summary + .db-summary {
   border-top: 1px solid var(--wl-edge);
 }
-.db-end .db-summary:has(.wl-check) {
+.db-end .db-summary.db-carry-choice {
   cursor: pointer;
 }
-.db-end .db-summary:has(.wl-check):hover {
+.db-end .db-summary.db-carry-choice:hover {
   background: var(--background-modifier-hover);
 }
 .db-end .db-summary .wl-check,
@@ -1781,7 +1781,7 @@ body .wl.wl-main .wl-row[hidden],
 .db-end .db-end-pane .db-end-export {
   margin: 6px 0 10px;
 }
-.db-end .db-report-editor .db-drafts:has(span:empty) {
+.db-end .db-report-editor .db-drafts[data-empty="true"] {
   display: none;
 }
 .db-end .db-end-explain {

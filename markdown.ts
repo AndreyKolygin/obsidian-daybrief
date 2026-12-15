@@ -18,12 +18,15 @@ export async function renderMarkdown(
   tasks?: TaskControls,
 ) {
   const owner = new Component();
-  const staging = box.ownerDocument.createElement("div");
+  const staging = box.ownerDocument.createDocumentFragment().createDiv();
   owner.load();
   try {
     await MarkdownRenderer.render(app, text, staging, path, owner);
     const result = staging.cloneNode(true) as HTMLElement;
     result.className = "db-md markdown-rendered" + (compact ? " db-dense" : "");
+    for (const list of result.querySelectorAll("ol")) {
+      if (list.children.length >= 10) list.addClass("db-long-list");
+    }
     for (const input of result.querySelectorAll("input")) {
       input.disabled = true;
       input.tabIndex = -1;
@@ -162,7 +165,7 @@ export function attachEditor(
     }
     pending = window.setTimeout(() => {
       pending = undefined;
-      const page = live.ownerDocument.createElement("div");
+      const page = live.ownerDocument.createDocumentFragment().createDiv();
       void renderMarkdown(app, page, text, source, prefs.compactLists).then(
         () => {
           if (current === revision) live.replaceChildren(page);

@@ -1251,6 +1251,7 @@ export default class DayBrief extends Plugin {
     };
     const choices = tasks.map((x) => {
       const group = entry(carry, x);
+      group.addClass("db-carry-choice");
       const label = group.createEl("label", { cls: "wl-check" });
       const c = label.createEl("input", {
         type: "checkbox",
