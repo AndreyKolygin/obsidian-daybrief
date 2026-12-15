@@ -10,10 +10,7 @@ class MockElement {
     this.validity = { valid: true };
   }
   get ownerDocument() {
-    return {
-      activeElement: null,
-      createDocumentFragment: () => new MockElement(),
-    };
+    return { activeElement: null };
   }
   contains(e) {
     return this.all().includes(e);
@@ -168,6 +165,7 @@ const workspace = {
 const moduleMock = {};
 vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
   module: moduleMock,
+  createDiv: () => new MockElement(),
   require: () => ({
     Component: class {
       load() {}

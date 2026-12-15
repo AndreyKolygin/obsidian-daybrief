@@ -18,7 +18,7 @@ export async function renderMarkdown(
   tasks?: TaskControls,
 ) {
   const owner = new Component();
-  const staging = box.ownerDocument.createDocumentFragment().createDiv();
+  const staging = createDiv();
   owner.load();
   try {
     await MarkdownRenderer.render(app, text, staging, path, owner);
@@ -165,7 +165,7 @@ export function attachEditor(
     }
     pending = window.setTimeout(() => {
       pending = undefined;
-      const page = live.ownerDocument.createDocumentFragment().createDiv();
+      const page = createDiv();
       void renderMarkdown(app, page, text, source, prefs.compactLists).then(
         () => {
           if (current === revision) live.replaceChildren(page);
