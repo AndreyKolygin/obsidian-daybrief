@@ -4,7 +4,7 @@
 
 Log work as it happens, carry unfinished tasks forward and turn the week’s entries into a Markdown report. Mark personal reminders as **Personal** to keep them out of generated reports.
 
-[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.10.3](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.10.3)
+[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.11.0](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.11.0)
 
 Requires Obsidian 1.13.0 or later. The interface and report headings are in English.
 
@@ -14,7 +14,7 @@ Requires Obsidian 1.13.0 or later. The interface and report headings are in Engl
 
 Open **DayBrief: Open journal** from the command palette or select the notebook icon. Keep the journal in a tab or either sidebar. Assign a hotkey to **DayBrief: Quick entry** to log something for today from any note.
 
-Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions. Add a project at the end with `#Project`. A prefix followed by a space sets the entry type.
+Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions. Add a project at the end with `#Project`. A prefix followed by a space sets the entry type. Select **?** to show or hide the shortcut list.
 
 | Example | Type |
 | --- | --- |
@@ -31,11 +31,19 @@ The status and Work or Personal label sit together. The project name appears bel
 
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
+## Set an entry time
+
+DayBrief uses the local time when you save an entry for today. For other dates, the default is `--:--`. These entries appear in creation order at the bottom of the day, with a slightly stronger tint than the alternating rows above. Carried entries keep their date link and show no time until you set one.
+
+Select the clock when adding or editing an entry. Enter a time, select **Now** to use the current local time, or select **Clear** to remove it. The date stays the same. Drafts remember your choice.
+
+![Editing a planned entry with a checklist, Live Preview and the time set to 09:30](docs/screenshots/time-en.jpg)
+
 ## Format an entry
 
 Select text and use the toolbar for emphasis, highlights, links, lists, quotes or code. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link.
 
-Use the eye button to toggle **Live Preview**. It starts off and remembers your choice. The preview stays below the editor while you type.
+Use the eye button to toggle **Live Preview**. It starts off and remembers your choice. In the edit window, the preview grows to fit the available space. Long previews scroll separately so **Save** stays visible. When you insert a code block, the editor scrolls to the cursor.
 
 ![Markdown source, formatting toolbar and live preview of a launch checklist](docs/screenshots/format-en.jpg)
 
@@ -54,6 +62,10 @@ By default, DayBrief saves after 500 ms of inactivity and when you leave an edit
 ## Close the workday
 
 Use the calendar icon to reschedule one entry, or open **End workday** to review the day.
+
+Under **Settings → DayBrief → End of day → Days to skip**, select the weekdays to exclude from suggested dates. Use **Sat + Sun** for a standard weekend or **None** for every day. This applies to individual moves and end-of-day carry-over. Days off appear in red in the weekly calendar. You can still pick any date manually.
+
+![Days to skip with Saturday and Sunday selected and Monday through Friday available](docs/screenshots/days-en.jpg)
 
 1. In **Carry over**, select unfinished tasks and choose a date. The footer shows how many will move.
 2. Check **Done** for completed entries. Open **Report** to edit, copy or save a daily summary.
@@ -81,7 +93,7 @@ The screenshots show a demo journal in a browser preview using DayBrief and Obsi
 
 Drafts use Obsidian’s vault-specific local storage on the current device. They do not sync with your Markdown files. Save important entries and reports before switching devices.
 
-DayBrief reads both Russian and English status labels. New and edited entries use English labels. Opening an older journal leaves existing files untouched.
+DayBrief reads both Russian and English status labels. New and edited entries use English labels. Opening an older journal leaves existing files untouched. If you sync a vault, update DayBrief on all devices so entries marked `--:--` appear everywhere.
 
 Daily files live in `DayBrief/YYYY/MM/YYYY-MM-DD.md` and reports in `DayBrief/Reports/`. Personal entries are plain text in the same files as work entries. Anyone with access to the files can read them. Vault sync applies as usual. No analytics or external service is required.
 

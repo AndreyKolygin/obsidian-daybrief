@@ -1,4 +1,4 @@
-import { types } from "./core";
+import { types, date, iso } from "./core";
 import { App, PluginSettingTab, SettingDefinitionItem } from "obsidian";
 import type DayBrief from "./main";
 
@@ -15,7 +15,7 @@ export const defaults = {
   includeMeetings: false,
   includeNotes: false,
   range: "1",
-  skipWeekend: false,
+  skipDays: [] as number[],
   renderMarkdown: true,
   livePreview: false,
   toolbar: "focus",
@@ -26,16 +26,28 @@ export const defaults = {
   draftDays: "7",
 };
 export type Preferences = typeof defaults;
-export function nextDay(day: string, skip: boolean) {
-  const d = new Date(day + "T12:00:00");
-  do {
+export const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const weekOrder = [1, 2, 3, 4, 5, 6, 0];
+
+export function loadPreferences(
+  data: (Partial<Preferences> & { skipWeekend?: boolean }) | null,
+): Preferences {
+  const { skipWeekend, skipDays, ...rest } = data ?? {};
+  const days = Array.isArray(skipDays)
+    ? weekOrder.filter((day) => skipDays.includes(day))
+    : skipWeekend
+      ? [6, 0]
+      : [];
+  return { ...defaults, ...rest, skipDays: days.length === 7 ? [] : days };
+}
+
+export function nextDay(day: string, skip: number[]) {
+  const d = date(day);
+  for (let i = 0; i < 7; i++) {
     d.setDate(d.getDate() + 1);
-  } while (skip && (d.getDay() === 0 || d.getDay() === 6));
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("-");
+    if (!skip.includes(d.getDay())) return iso(d);
+  }
+  throw Error("Leave at least one day available for transfers.");
 }
 export function include(s: Preferences, k: number) {
   if (s.category !== "auto") return s.category === "work";
@@ -89,7 +101,7 @@ export class PreferencesTab extends PluginSettingTab {
           },
           {
             name: "Show quick entry tips",
-            desc: "Show shortcuts below the entry field.",
+            desc: "Show a help button for entry shortcuts.",
             control: { type: "toggle", key: "hints" },
           },
         ],
@@ -181,7 +193,7 @@ export class PreferencesTab extends PluginSettingTab {
           },
           {
             name: "Live Preview",
-            desc: "Keep a fixed preview below the entry field. The eye button on the formatting toolbar remembers your choice.",
+            desc: "Show a live preview below the entry field. The eye button on the formatting toolbar remembers your choice.",
             visible: () => this.owner.settings.renderMarkdown,
             control: { type: "toggle", key: "livePreview" },
           },
@@ -243,9 +255,15 @@ export class PreferencesTab extends PluginSettingTab {
         heading: "End of day",
         items: [
           {
-            name: "Skip weekends",
-            desc: "Suggest Monday when carrying tasks over from Friday or Saturday. You can still pick another date.",
-            control: { type: "toggle", key: "skipWeekend" },
+            name: "Days to skip",
+            desc:
+              "Skip " +
+              (this.owner.settings.skipDays
+                .map((day) => weekdays[day])
+                .join(", ") || "no days") +
+              " when suggesting a date for moving entries or ending the day. You can still pick any date.",
+            aliases: ["weekends", "Saturday", "Sunday", "выходные"],
+            action: () => this.owner.chooseSkipDays(() => this.update()),
           },
         ],
       },

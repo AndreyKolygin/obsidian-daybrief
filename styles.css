@@ -3,6 +3,8 @@
   padding: 0;
 }
 .wl {
+  --db-entry-font-size: 14px;
+  --db-day-off: color-mix(in srgb, var(--color-red) 72%, var(--text-normal));
   --wl-purple: #7554d5;
   --wl-edge: var(--background-modifier-border);
   --wl-soft: var(--background-secondary);
@@ -167,7 +169,7 @@
   background: transparent;
   border: none;
   box-shadow: none;
-  font-size: 17px;
+  font-size: var(--db-entry-font-size);
   padding: 6px;
   height: 40px;
 }
@@ -332,9 +334,6 @@
     border-radius: 11px;
     margin-bottom: 14px;
   }
-  .wl textarea.wl-entry {
-    font-size: 14px;
-  }
   .wl .wl-check {
     margin: 2px 0;
     font-size: 12px;
@@ -427,7 +426,6 @@
 }
 .db-side textarea.wl-entry {
   width: calc(100% - 52px);
-  font-size: 14px;
   padding: 2px 3px;
 }
 .db-side .wl-capture button.wl-submit {
@@ -629,16 +627,6 @@
 .db-side .db-filters select.db-category-filter {
   flex: 1 0 100%;
 }
-@container (min-width:460px) {
-  .db-side .wl-capture .wl-controls {
-    grid-template-columns: 112px 1fr auto;
-  }
-  .db-side .wl-controls .db-category {
-    grid-column: 3;
-    grid-row: 1;
-  }
-}
-
 /* Keep time aligned with the two actions, including in search results. */
 .wl-main .wl-item {
   display: grid;
@@ -650,7 +638,7 @@
 }
 .wl-main .wl-item .wl-text {
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--db-entry-font-size);
   line-height: 1.42;
   order: 0;
 }
@@ -833,7 +821,6 @@
 .db-center textarea.wl-entry {
   height: 31px;
   padding: 2px;
-  font-size: 15px;
 }
 .db-center .wl-controls {
   margin: 3px 0;
@@ -886,6 +873,31 @@
 }
 .db-center .wl-item .wl-text {
   grid-area: 1/2;
+}
+.wl-main .wl-item {
+  --db-row-tint: 0%;
+  background-color: color-mix(in srgb, var(--text-normal) var(--db-row-tint), transparent);
+}
+.wl-main .wl-item:nth-child(even) {
+  --db-row-tint: 3%;
+}
+.wl-main .wl-item.db-untimed {
+  --db-row-tint: 5%;
+}
+.wl-main .wl-item.db-untimed:nth-child(even) {
+  --db-row-tint: 8%;
+}
+.wl-main .wl-item:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.wl-main .wl-item:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+.wl-main .db-untimed .wl-time {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
 }
 .db-center .wl-item:hover {
   background: var(--background-modifier-hover);
@@ -1003,6 +1015,22 @@
   font-family: inherit;
   padding: 5px 4px;
 }
+.wl .wl-capture textarea.wl-entry.db-measure,
+.wl .db-report-editor textarea.wl-draft.db-measure {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  pointer-events: none;
+  field-sizing: fixed;
+  width: var(--db-measure-width);
+  max-width: none;
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+  resize: none;
+  box-sizing: border-box;
+  border: none;
+}
 .wl .db-note,
 .wl-modal .wl-check span {
   white-space: pre-wrap;
@@ -1097,7 +1125,7 @@
   border-bottom-style: solid;
 }
 .wl-main .wl-item.db-target {
-  animation: db-arrival 2.6s ease-out forwards;
+  animation: db-arrival 2.6s ease-out;
   outline: none;
 }
 @keyframes db-arrival {
@@ -1107,7 +1135,6 @@
     box-shadow: inset 3px 0 var(--wl-purple);
   }
   100% {
-    background-color: transparent;
     box-shadow: inset 3px 0 transparent;
   }
 }
@@ -1119,9 +1146,6 @@
     box-shadow: inset 3px 0 var(--wl-purple);
     background: var(--wl-soft);
   }
-}
-.db-side .wl-capture .wl-controls[data-categories="false"] {
-  grid-template-columns: minmax(88px, 1fr) minmax(60px, 1.2fr);
 }
 body .wl [hidden],
 body .wl.wl-main .wl-row[hidden],
@@ -1141,7 +1165,6 @@ body .wl.wl-main .wl-row[hidden],
     box-shadow: -3px 0 var(--wl-purple);
   }
   100% {
-    background-color: transparent;
     box-shadow: -3px 0 transparent;
   }
 }
@@ -1291,12 +1314,54 @@ body .wl.wl-main .wl-row[hidden],
 .wl .db-live {
   border-inline-start: 2px solid var(--interactive-accent);
   background: var(--background-secondary);
-  height: clamp(56px, 12vh, 100px);
+  height: auto;
   box-sizing: border-box;
   overflow-anchor: none;
   margin: 3px 0;
   padding: 5px 9px;
   font-size: var(--font-ui-small);
+}
+.wl .wl-capture .db-live {
+  font-size: var(--db-entry-font-size);
+}
+/* Let the preview yield space to the editor and the action rows. */
+.modal.wl-modal.db-entry-modal {
+  max-height: min(100%, calc(100dvh - 16px));
+  box-sizing: border-box;
+}
+.db-entry-modal > :is(.modal-header, .modal-title) {
+  flex: none;
+}
+.db-entry-modal .modal-content.wl,
+.db-entry-modal .wl-capture {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.db-entry-modal .wl-capture {
+  margin-bottom: 0;
+}
+.db-entry-modal .wl-capture > * {
+  flex: none;
+}
+.db-entry-modal .wl-capture .db-live {
+  flex: 1 1 auto;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.db-entry-modal .wl-capture textarea.wl-entry:not(.db-measure) {
+  max-height: clamp(64px, 100dvh - 360px, 230px);
+}
+@media (max-height: 550px) {
+  .modal.wl-modal.db-entry-modal,
+  .db-entry-modal .wl-capture {
+    padding: 6px;
+  }
+  .db-entry-modal .wl-controls {
+    margin-block: 4px;
+  }
 }
 .db-side .wl-capture .db-preview {
   width: calc(100% - 52px);
@@ -1794,5 +1859,119 @@ body .wl.wl-main .wl-row[hidden],
   }
   .db-end .db-end-destination {
     gap: 4px;
+  }
+}
+
+/* Entry time and on-demand shortcuts */
+.wl .db-entry-actions,
+.wl .db-time-panel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wl .db-entry-actions {
+  margin-inline-start: auto;
+  order: 2;
+}
+.wl .db-entry-actions button.db-time-button,
+.wl .db-entry-actions .wl-help {
+  min-width: 28px;
+  padding: 0 6px;
+  height: 28px;
+  gap: 4px;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  --icon-size: 15px;
+}
+.wl .db-entry-actions .db-time-button span:empty,
+.wl .db-time-panel[hidden],
+.wl .wl-capture .db-drafts[data-empty="true"],
+.wl .wl-hint[hidden] {
+  display: none;
+}
+.wl .db-entry-actions button[aria-expanded]:is(:hover, [aria-expanded="true"]) {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.wl .db-time-panel {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--wl-edge);
+}
+.wl .db-time-panel input[type="time"] {
+  width: 8.5em;
+  font-variant-numeric: tabular-nums;
+}
+.wl .db-time-panel button {
+  font-size: var(--font-ui-small);
+  padding-inline: 7px;
+}
+.db-side .wl-capture .wl-controls[data-categories] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+}
+.db-side .wl-controls .db-entry-actions {
+  grid-column: 3;
+  grid-row: 1;
+}
+.db-side .wl-controls .db-category {
+  grid-column: 1/-1;
+  grid-row: 2;
+}
+@container (min-width: 510px) {
+  .db-side .wl-capture .wl-controls[data-categories="true"] {
+    grid-template-columns: 110px minmax(0, 1fr) auto auto;
+  }
+  .db-side .wl-controls .db-category {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .db-side .wl-controls[data-categories="true"] .db-entry-actions {
+    grid-column: 4;
+  }
+}
+.is-mobile .wl .db-entry-actions button.db-time-button,
+.is-mobile .wl .db-time-panel button,
+.is-mobile .wl .db-time-panel input[type="time"] {
+  min-height: 36px;
+  min-width: 36px;
+}
+
+
+.modal.wl-modal.db-days-modal {
+  width: min(460px, 95vw);
+}
+.wl .db-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 16px;
+}
+.wl .db-days button {
+  height: 38px;
+  padding: 0;
+  background: var(--background-secondary);
+  border: 1px solid var(--wl-edge);
+  font-size: var(--font-ui-small);
+}
+.wl .wl-week button[data-day-off="true"],
+.wl .wl-week button[data-day-off="true"] strong {
+  color: var(--db-day-off);
+}
+.wl .db-days button[aria-pressed="true"] {
+  color: var(--db-day-off);
+  background: color-mix(in srgb, var(--db-day-off) 8%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--db-day-off) 55%, var(--wl-edge));
+  font-weight: 600;
+}
+.wl .db-presets button {
+  font-size: var(--font-ui-small);
+}
+@container (max-width: 340px) {
+  .wl .db-days {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

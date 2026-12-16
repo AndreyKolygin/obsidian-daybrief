@@ -112,6 +112,38 @@ export async function renderMarkdown(
   }
 }
 
+// setRangeText moves the selection without reliably scrolling the textarea.
+// Measure the wrapped prefix at the actual editor width, including blank lines.
+function revealSelection(input: HTMLTextAreaElement) {
+  const doc = input.ownerDocument;
+  const win = doc.defaultView;
+  if (!win || doc.activeElement !== input) return;
+  if (input.scrollHeight > input.clientHeight) {
+    const measure = input.cloneNode(false) as HTMLTextAreaElement;
+    measure.removeAttribute("id");
+    measure.addClass("db-measure");
+    measure.setCssProps({ "--db-measure-width": input.clientWidth + "px" });
+    measure.value = input.value.slice(0, input.selectionEnd) + "\u200b";
+    input.after(measure);
+    try {
+      const line = parseFloat(win.getComputedStyle(input).lineHeight);
+      const bottom = measure.scrollHeight;
+      const margin = Math.max(
+        0,
+        Math.min(line, (input.clientHeight - line) / 2),
+      );
+      if (bottom + margin > input.scrollTop + input.clientHeight)
+        input.scrollTop = bottom + margin - input.clientHeight;
+      else if (bottom - line - margin < input.scrollTop)
+        input.scrollTop = bottom - line - margin;
+    } finally {
+      measure.remove();
+    }
+  }
+  if (input.closest(".wl-modal"))
+    input.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 export function attachEditor(
   app: App,
   host: HTMLElement,
@@ -227,6 +259,9 @@ export function attachEditor(
     input.setRangeText(change.text, change.from, change.to, "end");
     input.setSelectionRange(change.start, change.end);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.ownerDocument.defaultView?.requestAnimationFrame(() =>
+      revealSelection(input),
+    );
   }
   for (const [action, label, icon] of actions) {
     const b = formatting.createEl("button", {

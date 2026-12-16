@@ -2,7 +2,16 @@ import { Drafts, Draft } from "./drafts";
 import { attachEditor, renderMarkdown, TaskControls } from "./markdown";
 import { wikiPicker } from "./wiki";
 import { planChange, commitChange, folderName, Mode, Plan } from "./migration";
-import { defaults, PreferencesTab, Place, nextDay, include } from "./settings";
+import {
+  defaults,
+  PreferencesTab,
+  Place,
+  nextDay,
+  include,
+  loadPreferences,
+  weekdays,
+  weekOrder,
+} from "./settings";
 import {
   App,
   ItemView,
@@ -20,6 +29,10 @@ import {
   openTask,
   iso,
   clock,
+  entryTime,
+  visibleTime,
+  journalOrder,
+  noTime,
   date,
   plus,
   monday,
@@ -84,6 +97,24 @@ function button(
   };
   return b;
 }
+function shortcuts(host: Box, controls: Box, cls: string) {
+  const hint = host.createDiv({ cls: "wl-hint", text: entryTips });
+  hint.id = "db-tips-" + crypto.randomUUID();
+  hint.hidden = true;
+  const toggle = button(
+    controls,
+    "Shortcuts",
+    () => {
+      hint.hidden = !hint.hidden;
+      toggle.setAttribute("aria-expanded", String(!hint.hidden));
+    },
+    cls,
+    "circle-help",
+  );
+  toggle.setAttribute("aria-controls", hint.id);
+  toggle.setAttribute("aria-expanded", "false");
+}
+
 function select(
   el: Box,
   items: string[],
@@ -392,12 +423,87 @@ export default class DayBrief extends Plugin {
     button(m.contentEl, "Cancel", () => m.close());
     m.open();
   }
+  chooseSkipDays(updated: () => void) {
+    const m = modal(this.app, "Days to skip");
+    m.modalEl.addClass("db-days-modal");
+    const el = m.contentEl;
+    el.createDiv({
+      cls: "wl-muted",
+      text: "Select days to skip when suggesting a transfer date. You can always choose a date manually.",
+    });
+    const selected = new Set(this.settings.skipDays);
+    const days = el.createDiv({
+      cls: "db-days",
+      attr: { role: "group", "aria-label": "Days to skip" },
+    });
+    const controls = weekOrder.map((day) => {
+      const b = days.createEl("button", {
+        text: weekdays[day],
+        attr: { type: "button" },
+      });
+      b.onclick = () => {
+        if (selected.has(day)) selected.delete(day);
+        else selected.add(day);
+        paint();
+      };
+      return b;
+    });
+    const presets = row(el, "db-presets");
+    button(presets, "Sat + Sun", () => {
+      selected.clear();
+      selected.add(6);
+      selected.add(0);
+      paint();
+    });
+    button(presets, "None", () => {
+      selected.clear();
+      paint();
+    });
+    const hint = el.createDiv({
+      cls: "wl-muted",
+      attr: { "aria-live": "polite" },
+    });
+    const actions = row(el);
+    button(actions, "Cancel", () => m.close(), "wl-push");
+    const save = button(
+      actions,
+      "Save",
+      async () => {
+        const skipDays = weekOrder.filter((day) => selected.has(day));
+        if (skipDays.length === 7) return;
+        await this.saveData({ ...this.settings, skipDays });
+        this.settings.skipDays = skipDays;
+        for (const { view } of this.app.workspace.getLeavesOfType(VIEW)) {
+          if (view instanceof Journal) view.updateCalendar();
+        }
+        m.close();
+        updated();
+      },
+      "mod-cta",
+    );
+    function paint() {
+      controls.forEach((b, i) =>
+        b.setAttribute("aria-pressed", String(selected.has(weekOrder[i]))),
+      );
+      save.disabled = selected.size === 7;
+      const available = weekOrder.filter((day) => !selected.has(day));
+      hint.setText(
+        save.disabled
+          ? "Leave at least one day available."
+          : !selected.size
+            ? "All days are available."
+            : "Available days · " +
+              available.map((day) => weekdays[day]).join(", "),
+      );
+    }
+    paint();
+    m.open();
+  }
   async onload() {
     this.live = true;
-    this.settings = {
-      ...defaults,
-      ...((await this.loadData()) as Partial<typeof defaults> | null),
-    };
+    this.settings = loadPreferences(
+      (await this.loadData()) as Parameters<typeof loadPreferences>[0],
+    );
     this.settings.root ??= defaults.root;
     this.drafts = new Drafts(
       this.app,
@@ -822,6 +928,7 @@ export default class DayBrief extends Plugin {
     initialProject = this.settings.project,
     selected?: Draft,
   ) {
+    root.closest(".wl-modal")?.addClass("db-entry-modal");
     const form = root.createDiv({ cls: "wl-capture" });
     const input = form.createEl("textarea", {
       cls: "wl-entry",
@@ -922,18 +1029,107 @@ export default class DayBrief extends Plugin {
         "What do you want to remember?",
       ][k];
     }
+    const initialTime = x ? visibleTime(x) || noTime : undefined;
+    let selectedTime = initialTime;
+    const actions = bar.createDiv({ cls: "db-entry-actions" });
+    const panel = form.createDiv({ cls: "db-time-panel" });
+    panel.id = "db-time-" + crypto.randomUUID();
+    panel.hidden = true;
+    const timeField = field(panel, "Entry time", "", "time");
+    if (!compact && prefs.hints) shortcuts(form, actions, "wl-icon wl-help");
+    const toggleTime = button(
+      actions,
+      "Set entry time",
+      () => {
+        panel.hidden = !panel.hidden;
+        toggleTime.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) {
+          paintTime();
+          timeField.focus();
+        }
+      },
+      "db-time-button",
+      "clock",
+    );
+    toggleTime.setAttribute("aria-controls", panel.id);
+    toggleTime.setAttribute("aria-expanded", "false");
+    const label = toggleTime.createSpan();
+    function paintTime() {
+      const value = selectedTime ?? entryTime(day);
+      const fieldValue = value === noTime ? "" : value;
+      if (timeField.value !== fieldValue || !timeField.validity.valid)
+        timeField.value = fieldValue;
+      const automatic = selectedTime === undefined && value !== noTime;
+      const description = automatic
+        ? "Automatic at save"
+        : value === noTime
+          ? "No time"
+          : value;
+      label.setText(automatic ? "" : value);
+      toggleTime.setAttribute("title", "Set entry time · " + description);
+      toggleTime.setAttribute("aria-label", "Set entry time · " + description);
+    }
+    function chooseTime(value: string) {
+      selectedTime = value;
+      paintTime();
+      draft?.change();
+    }
+    function closeTime() {
+      panel.hidden = true;
+      toggleTime.setAttribute("aria-expanded", "false");
+      toggleTime.focus();
+    }
+    timeField.oninput = () => {
+      if (timeField.validity.valid) chooseTime(timeField.value || noTime);
+    };
+    timeField.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "Enter" && timeField.validity.valid)
+          chooseTime(timeField.value || noTime);
+        closeTime();
+      }
+    };
+    button(panel, "Now", () => {
+      chooseTime(clock());
+      closeTime();
+    });
+    button(panel, "Clear", () => {
+      chooseTime(noTime);
+      closeTime();
+    });
+    button(
+      panel,
+      "Done",
+      () => {
+        if (!timeField.reportValidity()) return;
+        closeTime();
+      },
+      "wl-icon",
+      "check",
+    );
+    paintTime();
     this.captureUpdates.set(input, sync);
     sync();
     draft = this.drafts.bind(
       input,
       form,
       [storageRoot(prefs.root), day, ...(x ? ["edit", x.id] : ["new", place])],
-      () => ({ text: input.value, kind: chosen, project: project.value, work }),
+      () => ({
+        text: input.value,
+        kind: chosen,
+        project: project.value,
+        work,
+        entryTime: selectedTime,
+      }),
       (v) => {
         input.value = v.text;
         chosen = v.kind ?? Number(prefs.kind);
         project.value = v.project ?? "";
         manual = v.work;
+        selectedTime = v.entryTime ?? initialTime;
+        paintTime();
         sync();
         refresh();
       },
@@ -944,7 +1140,7 @@ export default class DayBrief extends Plugin {
     project.addEventListener("input", draft.change);
     project.addEventListener("blur", draft.flush);
     const save = button(
-      compact ? form : bar,
+      compact ? form : actions,
       x ? "Save" : "Log ↵",
       async () => {
         const parsed = parseInput(
@@ -956,10 +1152,18 @@ export default class DayBrief extends Plugin {
           edit();
           return;
         }
+        if (!timeField.validity.valid) {
+          panel.hidden = false;
+          toggleTime.setAttribute("aria-expanded", "true");
+          timeField.reportValidity();
+          return;
+        }
+        const time = selectedTime ?? entryTime(day);
         const item: Row = {
           ...parsed,
           id: x?.id ?? crypto.randomUUID(),
-          time: x?.time ?? clock(),
+          time: x?.from && time === noTime ? "00:00" : time,
+          explicitMidnight: !!x?.from && time === "00:00",
           day,
           share: work,
           from: x?.from,
@@ -976,6 +1180,8 @@ export default class DayBrief extends Plugin {
           input.value = "";
           chosen = Number(prefs.kind);
           manual = undefined;
+          selectedTime = undefined;
+          paintTime();
           sync();
           after(work);
           if (!compact) new Notice("DayBrief · Entry saved", 1400);
@@ -1000,8 +1206,6 @@ export default class DayBrief extends Plugin {
           save.click();
         }
       };
-    if (!compact && this.settings.hints)
-      form.createDiv({ cls: "wl-hint", text: entryTips });
     return input;
   }
   preview(
@@ -1114,7 +1318,7 @@ export default class DayBrief extends Plugin {
     const target = field(
       fieldLabel,
       "Move to date",
-      x.day < today ? today : nextDay(x.day, this.settings.skipWeekend),
+      nextDay(x.day < today ? plus(today, -1) : x.day, this.settings.skipDays),
       "date",
     );
     const quick = row(el, "db-move-dates");
@@ -1245,8 +1449,7 @@ export default class DayBrief extends Plugin {
       if (x.k) meta.createSpan({ cls: "db-end-kind", text: types[x.k] });
       if (x.p) meta.createSpan({ text: x.p });
       if (!x.share) meta.createSpan({ text: "Personal" });
-      if (x.time && x.time !== "00:00")
-        meta.createSpan({ cls: "db-end-time", text: x.time });
+      if (visibleTime(x)) meta.createSpan({ cls: "db-end-time", text: x.time });
       return group;
     };
     const choices = tasks.map((x) => {
@@ -1294,7 +1497,7 @@ export default class DayBrief extends Plugin {
     const target = field(
       dateLabel,
       "Move to date",
-      nextDay(day, this.settings.skipWeekend),
+      nextDay(day, this.settings.skipDays),
       "date",
     );
     target.min = plus(day, 1);
@@ -1689,20 +1892,26 @@ class Journal extends ItemView {
         (this.plugin.finished.has(selected) ? " ✓" : "") +
         (this.side ? " ▾" : ""),
     );
+    this.updateCalendar();
+    this.refreshList?.();
+  }
+  updateCalendar() {
+    if (!this.calendar) return;
+    const selected = this.day;
     this.calendar.empty();
     const start = monday(selected);
     for (let i = 0; i < 7; i++) {
       const day = plus(start, i);
+      const off = this.plugin.settings.skipDays.includes(weekOrder[i]);
       const b = button(
         this.calendar,
-        pretty(day),
+        pretty(day) + (off ? " · Day off" : ""),
         () => this.navigate(day, this.summary),
         day === selected ? "wl-selected" : "",
       );
+      b.setAttribute("data-day-off", String(off));
       b.empty();
-      b.createSpan({
-        text: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i],
-      });
+      b.createSpan({ text: weekdays[weekOrder[i]] });
       b.createEl("strong", { text: String(date(day).getDate()) });
       const dots = b.createDiv({ cls: "wl-dots" });
       for (const k of new Set(
@@ -1710,7 +1919,6 @@ class Journal extends ItemView {
       ))
         dots.createSpan({ cls: "wl-k" + k });
     }
-    this.refreshList?.();
   }
   private nextProject?: string;
   private drawDay(root: Box) {
@@ -1745,21 +1953,7 @@ class Journal extends ItemView {
     const bar = row(root, "db-actions");
     const count = bar.createEl("strong");
     const showTips = this.side && this.plugin.settings.hints;
-    if (showTips) {
-      const hint = root.createDiv({ cls: "wl-hint", text: entryTips });
-      hint.hidden = true;
-      const toggle = button(
-        bar,
-        "Shortcuts",
-        () => {
-          hint.hidden = !hint.hidden;
-          toggle.setAttribute("aria-expanded", String(!hint.hidden));
-        },
-        "wl-push wl-icon wl-help",
-        "circle-help",
-      );
-      toggle.setAttribute("aria-expanded", "false");
-    }
+    if (showTips) shortcuts(root, bar, "wl-push wl-icon wl-help");
     const filters = this.side
       ? row(root, "db-filters")
       : row(bar, "db-filters");
@@ -1864,7 +2058,7 @@ class Journal extends ItemView {
             (!this.status || x.k === this.status - 1) &&
             (!this.project || x.p === this.project),
         )
-        .sort((x, y) => (y.day + y.time).localeCompare(x.day + x.time));
+        .sort(journalOrder);
       count.setText(
         (this.categoryFilter
           ? ["", "Personal", "Work"][this.categoryFilter]
@@ -1888,7 +2082,8 @@ class Journal extends ItemView {
       for (const x of all) if (x.from) next.set(x.id + x.from, x.day);
       let targetItem: HTMLElement | undefined;
       for (let x of rows) {
-        const item = row(list, "wl-item"),
+        const untimed = !x.from && x.time === noTime;
+        const item = row(list, untimed ? "wl-item db-untimed" : "wl-item"),
           dest = next.get(x.id + x.day);
         if (this.target?.id === x.id && this.target.day === x.day)
           targetItem = item;
@@ -2006,11 +2201,11 @@ class Journal extends ItemView {
             "trash-2",
           );
         }
-        if (!x.from)
+        if (visibleTime(x))
           tools.createSpan({
             cls: "wl-time",
             text: x.time,
-            attr: { title: "Entry time" },
+            attr: { title: untimed ? "No time set" : "Entry time" },
           });
       }
       this.target = undefined;

@@ -21,6 +21,24 @@ export const iso = (d = new Date()) =>
   [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
 export const clock = (d = new Date()) =>
   pad(d.getHours()) + ":" + pad(d.getMinutes());
+export const noTime = "--:--";
+export const entryTime = (day: string, now = new Date()) =>
+  day === iso(now) ? clock(now) : noTime;
+
+// Older carried rows use 00:00 to mean "no time".
+export function visibleTime(x: Row) {
+  return x.from &&
+    (x.time === noTime || (x.time === "00:00" && !x.explicitMidnight))
+    ? ""
+    : x.time;
+}
+export function journalOrder(x: Row, y: Row) {
+  return (
+    y.day.localeCompare(x.day) ||
+    Number(x.time === noTime) - Number(y.time === noTime) ||
+    y.time.localeCompare(x.time)
+  );
+}
 export const date = (s: string) => new Date(s + "T12:00:00");
 export function plus(s: string, n: number) {
   const d = date(s);
@@ -67,6 +85,7 @@ export interface Row {
   share: boolean;
   from?: string;
   raw?: string;
+  explicitMidnight?: boolean;
 }
 export function parseInput(text: string, k: number, p: string) {
   let t = text.replace(/\r\n?/g, "\n").trim();
@@ -108,17 +127,19 @@ export function line(x: Row) {
     " " +
     (x.share ? "report" : "private") +
     (x.from ? " from=" + x.from : "") +
+    (x.from && x.time === "00:00" && x.explicitMidnight ? " timed" : "") +
     " -->"
   );
 }
-const endMark = / <!-- wl:([\w-]+) (report|private)(?: from=([\d-]+))? -->\s*$/;
+const endMark =
+  / <!-- wl:([\w-]+) (report|private)(?: from=([\d-]+)( timed)?)? -->\s*$/;
 export function read(md: string, day: string): Row[] {
   const rows: Row[] = [],
     lines = md.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const first = lines[i].replace(/\r$/, "");
     const m = first.match(
-      /^- (\d\d:\d\d) · ([^[]+?)(?: \[([^\]]*)\])? [–\u2014-] (.*)$/,
+      /^- (\d\d:\d\d|--:--) · ([^[]+?)(?: \[([^\]]*)\])? [–\u2014-] (.*)$/,
     );
     if (!m) continue;
     const current = types.indexOf(m[2]);
@@ -152,6 +173,7 @@ export function read(md: string, day: string): Row[] {
       id: end[1],
       share: end[2] === "report",
       from: end[3],
+      ...(end[4] ? { explicitMidnight: true } : {}),
       day,
       raw,
     });
@@ -254,7 +276,14 @@ export function latest(rows: Row[], a = "", b = "9999-12-31") {
   return result;
 }
 function carried(x: Row, dest: string): Row {
-  return { ...x, day: dest, from: x.day, time: "00:00", raw: undefined };
+  return {
+    ...x,
+    day: dest,
+    from: x.day,
+    time: "00:00",
+    explicitMidnight: undefined,
+    raw: undefined,
+  };
 }
 export function moveEntry(all: Row[], x: Row, dest: string) {
   if (

@@ -1,7 +1,13 @@
 import { App, Notice } from "obsidian";
 import type { Preferences } from "./settings";
 
-type Value = { text: string; kind?: number; project?: string; work?: boolean };
+type Value = {
+  text: string;
+  kind?: number;
+  project?: string;
+  work?: boolean;
+  entryTime?: string;
+};
 export type Draft = {
   key: string;
   id: string;
@@ -21,7 +27,8 @@ const same = (a: Value, b: Value) =>
   a.text === b.text &&
   a.kind === b.kind &&
   a.project === b.project &&
-  a.work === b.work;
+  a.work === b.work &&
+  a.entryTime === b.entryTime;
 type Editor = {
   id: string;
   update: () => void;

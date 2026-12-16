@@ -1,6 +1,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  entryTime,
+  journalOrder,
   linkParts,
   append,
   read,
@@ -282,5 +284,48 @@ test("Task offsets skip fenced examples and preserve nested and repeated labels"
       ["x", "Third"],
       [" ", "Fourth"],
     ],
+  );
+});
+
+test("Only today's entries get the local time, including midnight", () => {
+  const now = new Date(2027, 0, 1, 0, 0);
+  assert.equal(entryTime(b, now), "00:00");
+  assert.equal(entryTime(a, now), "--:--");
+  assert.equal(entryTime(plus(b, 1), now), "--:--");
+  const untimed = { ...item, time: "--:--" };
+  const md = line(untimed);
+  const [parsed] = read(md, a);
+  assert.equal(parsed.time, "--:--");
+  assert.equal(line(parsed), md);
+  assert.equal(transfer([parsed], [parsed], b)[0].time, "00:00");
+});
+
+test("Untimed entries stay in creation order below carried entries within each date", () => {
+  const first = { ...item, time: "--:--" };
+  const second = { ...first, id: "second" };
+  const moved = { ...item, time: "00:00", from: plus(a, -1) };
+  const newer = { ...first, day: b };
+  assert.deepEqual([first, moved, newer, second, item].sort(journalOrder), [
+    newer,
+    item,
+    moved,
+    first,
+    second,
+  ]);
+});
+
+test("Carried tasks distinguish explicit midnight from the legacy empty time", () => {
+  const { visibleTime } = require("../core");
+  const carried = { ...item, from: a, day: b, time: "00:00" };
+  /** @param {import("../core").Row} row */
+  const roundTrip = (row) => read(line(row), b)[0];
+  assert.equal(visibleTime(roundTrip(carried)), "");
+  const midnight = roundTrip({ ...carried, explicitMidnight: true });
+  assert.equal(visibleTime(midnight), "00:00");
+  assert.equal(midnight.from, a);
+  assert.equal(visibleTime(roundTrip({ ...carried, time: "17:30" })), "17:30");
+  assert.equal(
+    visibleTime(transfer([midnight], [midnight], plus(b, 1))[0]),
+    "",
   );
 });

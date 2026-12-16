@@ -87,6 +87,7 @@ class Modal {
 }
 let saved;
 class PluginSettingTab {
+  update() {}
   refreshDomState() {}
   constructor(app, plugin) {
     this.plugin = plugin;
@@ -310,10 +311,15 @@ test("Настройки, повторное открытие и синхрон�
     kind: "5",
     project: "Demo",
     range: "2",
-    skipWeekend: true,
     hints: false,
   }))
     await p.tab.setControlValue(k, v);
+  groups
+    .flatMap((g) => g.items)
+    .find((i) => i.name === "Days to skip")
+    .action();
+  await dialog.btn("Sat + Sun").onclick();
+  await dialog.btn("Save").onclick();
   await Promise.all([p.show(), p.show()]);
   assert.equal(workspace.active.getRoot(), workspace.rightSplit);
   assert(workspace.rightSplit.open);
@@ -1323,4 +1329,192 @@ test("Toggling tasks retains both panes through the vault event and respects ext
   await new Promise((resolve) => setTimeout(resolve, 430));
   assert.ok(p.rows[0].t.includes("Edited elsewhere"));
   assert.equal(boxes(main)[0].attr["aria-label"], "Edited elsewhere");
+});
+
+test("Off-date entries keep their placeholder in Markdown and both journal layouts", async () => {
+  const root = "Untimed entries";
+  const p = await draftPlugin(undefined, { root });
+  for (const day of ["2001-05-01", "2099-06-20"]) {
+    const v = draftView(p, day);
+    v.captureInput.value = "Off-date entry";
+    await v.contentEl.btn("Log ↵").onclick();
+    assert.equal(p.rows.find((r) => r.day === day).time, "--:--");
+  }
+  const copy = await draftPlugin(p.app, { root });
+  for (const panel of [workspace.rootSplit, workspace.rightSplit]) {
+    const v = draftView(copy, "2099-06-20", panel);
+    const row = v.contentEl.all().find((e) => e.cls?.includes("db-untimed"));
+    assert.equal(row.querySelector(".wl-time").textContent, "--:--");
+  }
+});
+
+const setEntryTime = async (host, value) => {
+  await host.querySelector(".db-time-button").onclick();
+  const field = host.all().find((e) => e.type === "time");
+  field.value = value;
+  field.oninput();
+};
+
+test("Manual time persists through drafts, edits and clearing without changing the date", async () => {
+  const root = "Entry times",
+    day = "2099-06-10";
+  const p = await draftPlugin(undefined, { root });
+  const v = draftView(p, day);
+  v.captureInput.value = "Appointment";
+  await setEntryTime(v.contentEl, "14:20");
+  v.captureInput.listenerblur();
+  p.onunload();
+  const copy = await draftPlugin(p.app, { root });
+  const restored = draftView(copy, day);
+  assert.equal(
+    restored.contentEl.all().find((e) => e.type === "time").value,
+    "14:20",
+  );
+  await restored.contentEl.btn("Log ↵").onclick();
+  assert.equal(copy.rows[0].time, "14:20");
+  copy.quick("", copy.rows[0]);
+  await setEntryTime(dialog, "00:00");
+  await dialog.btn("Save").onclick();
+  assert.equal(copy.rows[0].time, "00:00");
+  copy.quick("", copy.rows[0]);
+  await dialog.btn("Clear").onclick();
+  await dialog.btn("Save").onclick();
+  assert.equal(copy.rows[0].time, "--:--");
+  assert.equal(copy.rows[0].day, day);
+});
+
+test("Now sets time for today, and shortcuts start collapsed in both layouts", async () => {
+  const p = await draftPlugin(undefined, { root: "Clock auto", hints: true });
+  p.quick("Today");
+  await dialog.btn("Clear").onclick();
+  await dialog.btn("Now").onclick();
+  await dialog.btn("Log ↵").onclick();
+  assert.match(p.rows[0].time, /^\d{2}:\d{2}$/);
+  for (const panel of [workspace.rootSplit, workspace.rightSplit]) {
+    const v = draftView(p, "2099-05-01", panel);
+    const hint = v.contentEl.querySelector(".wl-hint");
+    const toggle = v.contentEl
+      .all()
+      .find((e) => e.attr?.["aria-label"] === "Shortcuts");
+    assert.equal(hint.hidden, true);
+    await toggle.onclick();
+    assert.equal(hint.hidden, false);
+    await toggle.onclick();
+    assert.equal(hint.hidden, true);
+  }
+});
+
+test("Skipped weekdays migrate, persist and apply to both transfer dialogs", async () => {
+  const p = await draftPlugin(undefined, {
+    root: "Custom schedule",
+    skipWeekend: true,
+  });
+  const open = () =>
+    p.tab
+      .getSettingDefinitions()
+      .flatMap((g) => g.items)
+      .find((i) => i.name === "Days to skip")
+      .action();
+  const target = () => dialog.all().find((e) => e.type === "date").value;
+  open();
+  assert.equal(dialog.btn("Sat").attr["aria-pressed"], "true");
+  assert.equal(dialog.btn("Sun").attr["aria-pressed"], "true");
+  dialog.btn("Sun").onclick();
+  await dialog.btn("Save").onclick();
+  await p.finish("2026-12-11");
+  assert.equal(target(), "2026-12-13");
+  open();
+  await dialog.btn("None").onclick();
+  dialog.btn("Sun").onclick();
+  await dialog.btn("Save").onclick();
+  await p.finish("2026-12-11");
+  assert.equal(target(), "2026-12-12");
+  await p.finish("2026-12-12");
+  assert.equal(target(), "2026-12-14");
+  open();
+  await dialog.btn("Sat + Sun").onclick();
+  dialog.btn("Mon").onclick();
+  for (const d of ["Tue", "Wed", "Thu", "Fri"]) dialog.btn(d).onclick();
+  assert.equal(dialog.btn("Save").disabled, true);
+  dialog.btn("Tue").onclick();
+  assert.equal(dialog.btn("Save").disabled, false);
+  await dialog.btn("Save").onclick();
+  const copy = new moduleMock.exports.default();
+  copy.app = p.app;
+  await copy.onload();
+  const day = "2099-12-31";
+  const v = draftView(copy, day);
+  v.captureInput.value = "+ Future";
+  await v.contentEl.btn("Log ↵").onclick();
+  copy.chooseMove(copy.rows[0]);
+  assert.equal(target(), "2100-01-05");
+  await copy.finish(day);
+  assert.equal(target(), "2100-01-05");
+  open();
+  await dialog.btn("None").onclick();
+  await dialog.btn("Cancel").onclick();
+  await p.finish(day);
+  assert.equal(target(), "2100-01-05");
+  open();
+  await dialog.btn("None").onclick();
+  await dialog.btn("Save").onclick();
+  await p.finish(day);
+  assert.equal(target(), "2100-01-01");
+});
+
+test("Day-off markers follow saved preferences in open calendars without resetting entry text", async () => {
+  const p = await draftPlugin(undefined, {
+    root: "Day off markers",
+    skipDays: [0],
+  });
+  const views = [workspace.rootSplit, workspace.rightSplit].map((parent) => {
+    const view = draftView(p, "2026-12-16", parent);
+    leaves.push({ view });
+    view.captureInput.value = "Unfinished";
+    return view;
+  });
+  const days = (v) => v.contentEl.querySelector(".wl-week").children;
+  for (const v of views) {
+    assert.equal(days(v)[6].attr["data-day-off"], "true");
+    assert.equal(days(v)[2].attr["data-day-off"], "false");
+  }
+  p.chooseSkipDays(() => {});
+  await dialog.btn("None").onclick();
+  dialog.btn("Wed").onclick();
+  await dialog.btn("Save").onclick();
+  for (const v of views) {
+    assert.equal(days(v)[6].attr["data-day-off"], "false");
+    assert.equal(days(v)[2].attr["data-day-off"], "true");
+    assert.match(days(v)[2].attr["aria-label"], /Day off/);
+    assert.equal(days(v)[2].cls, "wl-selected");
+    assert.equal(v.captureInput.value, "Unfinished");
+  }
+});
+
+test("Now sets local time on other dates and edits without changing the day", async () => {
+  const p = await draftPlugin(undefined, { root: "Now on any day" });
+  const day = "2099-05-10";
+  const localTime = () => new Date().toTimeString().slice(0, 5);
+  const view = draftView(p, day);
+  view.captureInput.value = "Review";
+  const before = localTime();
+  await view.contentEl.btn("Now").onclick();
+  const chosen = view.contentEl.all().find((e) => e.type === "time").value;
+  assert.ok([before, localTime()].includes(chosen));
+  await view.contentEl.btn("Log ↵").onclick();
+  assert.equal(p.rows[0].time, chosen);
+  p.quick("", p.rows[0]);
+  await dialog.btn("Clear").onclick();
+  await dialog.btn("Now").onclick();
+  const edited = dialog.all().find((e) => e.type === "time").value;
+  assert.ok([chosen, localTime()].includes(edited));
+  await dialog.btn("Save").onclick();
+  assert.equal(p.rows[0].day, day);
+  assert.equal(p.rows[0].time, edited);
+  const side = draftView(p, "2001-06-01", workspace.rightSplit);
+  await side.contentEl.btn("Now").onclick();
+  assert.match(
+    side.contentEl.all().find((e) => e.type === "time").value,
+    /^\d{2}:\d{2}$/,
+  );
 });
