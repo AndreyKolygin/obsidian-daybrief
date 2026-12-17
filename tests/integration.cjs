@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 let dialog;
+const platform = { isMobile: false };
 class MockElement {
   constructor() {
     this.children = [];
@@ -73,12 +74,16 @@ class MockElement {
 }
 class Modal {
   constructor() {
+    this.containerEl = new MockElement();
+    this.containerEl.setCssProps = (props) => (this.props = props);
+    this.containerEl.win = { visualViewport: new EventTarget() };
     this.modalEl = new MockElement();
     this.contentEl = new MockElement();
   }
   setTitle() {}
   open() {
     dialog = this.contentEl;
+    dialog.modal = this;
   }
   close() {
     this.onClose?.();
@@ -186,6 +191,7 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
     },
     PluginSettingTab,
     Modal,
+    Platform: platform,
     ItemView,
     TFile,
     Plugin: MockPlugin,
@@ -1517,4 +1523,30 @@ test("Now sets local time on other dates and edits without changing the day", as
     side.contentEl.all().find((e) => e.type === "time").value,
     /^\d{2}:\d{2}$/,
   );
+});
+
+test("Mobile entry follows keyboard resize and viewport scrolling until closed", async () => {
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  platform.isMobile = true;
+  try {
+    p.quick();
+    const entryModal = dialog.modal;
+    const viewport = entryModal.containerEl.win.visualViewport;
+    viewport.height = 512;
+    viewport.offsetTop = 0;
+    viewport.dispatchEvent(new Event("resize"));
+    assert.equal(entryModal.props["--db-visible-height"], "512px");
+    viewport.offsetTop = 64;
+    viewport.dispatchEvent(new Event("scroll"));
+    assert.equal(entryModal.props["--db-visible-top"], "64px");
+    entryModal.close();
+    const last = entryModal.props;
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+    assert.equal(entryModal.props, last);
+  } finally {
+    platform.isMobile = false;
+  }
 });

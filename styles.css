@@ -1324,6 +1324,30 @@ body .wl.wl-main .wl-row[hidden],
 .wl .wl-capture .db-live {
   font-size: var(--db-entry-font-size);
 }
+.is-mobile .modal-container.db-entry-container {
+  top: var(--db-visible-top);
+  bottom: auto;
+  height: var(--db-visible-height);
+  box-sizing: border-box;
+  padding-block: max(8px, env(safe-area-inset-top)) 8px;
+}
+.db-entry-container .modal.wl-modal.db-entry-modal {
+  min-height: 0;
+  max-height: 100%;
+  padding: 6px;
+}
+.db-entry-container .db-entry-modal .wl-capture {
+  padding: 6px;
+  overflow-y: auto;
+}
+.db-entry-container .db-entry-modal .wl-controls {
+  margin-block: 4px;
+}
+.db-entry-container .db-entry-modal .wl-capture textarea.wl-entry:not(.db-measure) {
+  flex: 0 1 auto;
+  max-height: clamp(64px, var(--db-visible-height) - 300px, 230px);
+  overflow-y: auto;
+}
 /* Let the preview yield space to the editor and the action rows. */
 .modal.wl-modal.db-entry-modal {
   max-height: min(100%, calc(100dvh - 16px));

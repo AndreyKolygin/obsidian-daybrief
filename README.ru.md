@@ -1,6 +1,6 @@
-# DayBrief 0.11.0
+# DayBrief 0.11.1
 
-[English](README.md) · [Релиз 0.11.0](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.11.0)
+[English](README.md) · [Релиз 0.11.1](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.11.1)
 
 ![Журнал DayBrief с проектами, категориями и переходом к исходной записи](docs/screenshots/journal-en.jpg)
 

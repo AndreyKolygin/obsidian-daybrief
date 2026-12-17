@@ -17,6 +17,7 @@ import {
   ItemView,
   Modal,
   Notice,
+  Platform,
   Plugin,
   TFile,
   WorkspaceLeaf,
@@ -351,10 +352,11 @@ export default class DayBrief extends Plugin {
                     undefined,
                     r,
                   );
-              restored.onClose = () => this.drafts.close(field);
               m.close();
-              restored.open();
-              if (!isReport) field.focus();
+              if (isReport) {
+                restored.onClose = () => this.drafts.close(field);
+                restored.open();
+              } else this.openEntry(restored, field);
             };
             if (!current || (!isReport && kind === "edit" && !original)) {
               const confirm = modal(this.app, "Restore as a copy?");
@@ -910,7 +912,30 @@ export default class DayBrief extends Plugin {
       false,
       "quick",
     );
-    m.onClose = () => this.drafts.close(input);
+    this.openEntry(m, input);
+  }
+  private openEntry(m: Modal, input: HTMLTextAreaElement) {
+    m.modalEl.addClass("db-entry-modal");
+    // On iOS the keyboard can shrink and pan only the visual viewport.
+    const viewport = Platform.isMobile ? m.containerEl.win.visualViewport : null;
+    const fit = () => {
+      if (!viewport) return;
+      m.containerEl.setCssProps({
+        "--db-visible-height": viewport.height + "px",
+        "--db-visible-top": viewport.offsetTop + "px",
+      });
+    };
+    if (viewport) {
+      m.containerEl.addClass("db-entry-container");
+      viewport.addEventListener("resize", fit);
+      viewport.addEventListener("scroll", fit);
+      fit();
+    }
+    m.onClose = () => {
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      this.drafts.close(input);
+    };
     m.open();
     input.focus();
   }
@@ -928,7 +953,6 @@ export default class DayBrief extends Plugin {
     initialProject = this.settings.project,
     selected?: Draft,
   ) {
-    root.closest(".wl-modal")?.addClass("db-entry-modal");
     const form = root.createDiv({ cls: "wl-capture" });
     const input = form.createEl("textarea", {
       cls: "wl-entry",
