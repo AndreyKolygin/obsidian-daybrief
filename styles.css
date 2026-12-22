@@ -1999,3 +1999,52 @@ body .wl.wl-main .wl-row[hidden],
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+.wl .db-filters button.db-multi-filter {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-ui-small);
+}
+.wl .db-filters button.db-multi-filter[data-active="true"] {
+  color: var(--text-accent);
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
+}
+.wl .db-filter-options {
+  max-height: 55dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wl .db-filter-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 8px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.wl .db-filter-options label:hover {
+  background: var(--background-modifier-hover);
+}
+
+.wl .db-move-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+.wl .db-move-count svg {
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+.wl .db-move-count[data-overflow="true"] {
+  color: var(--color-red);
+}

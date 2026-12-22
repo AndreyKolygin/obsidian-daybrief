@@ -4,7 +4,7 @@
 
 Log work as it happens, carry unfinished tasks forward and turn the week’s entries into a Markdown report. Mark personal reminders as **Personal** to keep them out of generated reports.
 
-[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Release 0.11.1](https://github.com/AndreyKolygin/obsidian-daybrief/releases/tag/0.11.1)
+[Open DayBrief in Obsidian](https://obsidian.md/plugins?id=daybrief) · [Latest release](https://github.com/AndreyKolygin/obsidian-daybrief/releases/latest)
 
 Requires Obsidian 1.13.0 or later. The interface and report headings are in English.
 
@@ -30,6 +30,8 @@ For a compact view, go to **Settings → DayBrief → Journal → Open journal i
 The status and Work or Personal label sit together. The project name appears below the text so long names can wrap. In the sidebar, the labels move above the text to leave more room for your notes.
 
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
+
+Select **All statuses** or **All projects** to check multiple values in the journal or sidebar. An entry must match one selected status and one selected project. Leave a filter empty to include all values. Choose **Done** to close the list.
 
 ## Set an entry time
 
@@ -70,6 +72,8 @@ Under **Settings → DayBrief → End of day → Days to skip**, select the week
 1. In **Carry over**, select unfinished tasks and choose a date. The footer shows how many will move.
 2. Check **Done** for completed entries. Open **Report** to edit, copy or save a daily summary.
 3. Select **End day** to carry the selected tasks forward. Original entries stay in the journal with links between dates. Saving the report is a separate action.
+
+A die beside the date links shows the number of moves. After six moves, it turns red and shows six dots followed by a plus sign. Hover over it for the exact count. Moving a task across several days counts as one move.
 
 ![End workday with three selected tasks, status labels and a destination date](docs/screenshots/close-en.jpg)
 

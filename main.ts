@@ -136,6 +136,60 @@ function select(
   };
   return s;
 }
+function multiFilter<T>(
+  app: App,
+  host: Box,
+  title: string,
+  selected: Set<T>,
+  options: () => T[],
+  label: (value: T) => string,
+  refresh: () => void,
+) {
+  const all = "All " + title.toLowerCase();
+  const trigger = button(
+    host,
+    title,
+    () => {
+      const m = modal(app, title);
+      const list = m.contentEl.createDiv({ cls: "db-filter-options" });
+      const checks = options().map((value) => {
+        const option = list.createEl("label");
+        const check = option.createEl("input", {
+          type: "checkbox",
+          attr: { "aria-label": label(value) },
+        });
+        option.createSpan({ text: label(value) });
+        check.checked = selected.has(value);
+        check.onchange = () => {
+          if (check.checked) selected.add(value);
+          else selected.delete(value);
+          refresh();
+        };
+        return check;
+      });
+      if (!checks.length) list.createDiv({ text: "No projects yet" });
+      const actions = row(m.contentEl);
+      button(actions, all, () => {
+        selected.clear();
+        for (const check of checks) check.checked = false;
+        refresh();
+      });
+      button(actions, "Done", () => m.close(), "wl-push mod-cta");
+      m.open();
+    },
+    "db-multi-filter",
+  );
+  trigger.setAttribute("aria-haspopup", "dialog");
+  return () => {
+    const names = [...selected].map(label);
+    const summary =
+      names.length > 1 ? title + " · " + names.length : (names[0] ?? all);
+    trigger.setText(summary);
+    trigger.setAttribute("title", names.join(", ") || all);
+    trigger.setAttribute("aria-label", title + ", " + summary);
+    trigger.setAttribute("data-active", String(selected.size > 0));
+  };
+}
 function field(el: Box, label: string, value = "", type = "text") {
   const input = el.createEl("input", {
     type,
@@ -917,7 +971,9 @@ export default class DayBrief extends Plugin {
   private openEntry(m: Modal, input: HTMLTextAreaElement) {
     m.modalEl.addClass("db-entry-modal");
     // On iOS the keyboard can shrink and pan only the visual viewport.
-    const viewport = Platform.isMobile ? m.containerEl.win.visualViewport : null;
+    const viewport = Platform.isMobile
+      ? m.containerEl.win.visualViewport
+      : null;
     const fit = () => {
       if (!viewport) return;
       m.containerEl.setCssProps({
@@ -1602,11 +1658,11 @@ class Journal extends ItemView {
   private range = 1;
   private a = "";
   private b = "";
-  private project = "";
+  private selectedProjects = new Set<string>();
   private periodProject = "";
   private target?: { day: string; id: string };
   private categoryFilter = 0;
-  private status = 0;
+  private statuses = new Set<number>();
   private query = "";
   private body?: Box;
   private calendar?: Box;
@@ -1755,8 +1811,8 @@ class Journal extends ItemView {
       new Notice("Save your entry or clear the field first.");
       return;
     }
-    if (this.status && this.status !== entry.k + 1) this.status = 0;
-    if (this.project && this.project !== entry.p) this.project = "";
+    if (!this.statuses.has(entry.k)) this.statuses.clear();
+    if (!this.selectedProjects.has(entry.p)) this.selectedProjects.clear();
     if (this.categoryFilter && this.categoryFilter !== (entry.share ? 2 : 1))
       this.categoryFilter = 0;
     this.target = { day, id };
@@ -1956,8 +2012,8 @@ class Journal extends ItemView {
           this.body?.querySelector<HTMLInputElement>(".wl-project")?.value ||
           "";
         this.query = "";
-        this.status = 0;
-        this.project = "";
+        this.statuses.clear();
+        this.selectedProjects.clear();
         this.nextProject = p;
         this.draw();
         if (this.captureInput)
@@ -1990,8 +2046,8 @@ class Journal extends ItemView {
     search.addClass("wl-push");
     if (this.side) {
       filters.hidden = !(
-        this.status ||
-        this.project ||
+        this.statuses.size ||
+        this.selectedProjects.size ||
         this.query ||
         this.categoryFilter
       );
@@ -2018,17 +2074,24 @@ class Journal extends ItemView {
     );
     categories.addClass("db-category-filter");
     categories.hidden = !this.plugin.settings.showCategories;
-    const filter = select(
+    const updateStatuses = multiFilter(
+      this.app,
       filters,
-      ["All statuses", ...types],
-      this.status,
-      "Status",
-      (i) => {
-        this.status = i;
-        this.refreshList?.();
-      },
+      "Statuses",
+      this.statuses,
+      () => types.map((_, i) => i),
+      (i) => types[i],
+      () => this.refreshList?.(),
     );
-    const project = select(filters, [], 0, "Project");
+    const updateProjects = multiFilter(
+      this.app,
+      filters,
+      "Projects",
+      this.selectedProjects,
+      () => projects(this.plugin.rows),
+      (p) => p,
+      () => this.refreshList?.(),
+    );
     const list = root.createDiv({ cls: "wl-list" });
     const bottom = this.side ? bar : row(root);
     button(
@@ -2059,18 +2122,15 @@ class Journal extends ItemView {
     this.refreshList = () => {
       categories.hidden = !this.plugin.settings.showCategories;
       categories.selectedIndex = this.categoryFilter;
-      const all = this.plugin.rows,
-        ps = ["", ...projects(all)];
-      if (!ps.includes(this.project)) this.project = "";
-      project.empty();
-      ps.forEach((p, i) =>
-        project.createEl("option", { text: i ? p : "All projects" }),
-      );
-      project.selectedIndex = ps.indexOf(this.project);
-      project.onchange = () => {
-        this.project = ps[project.selectedIndex];
-        this.refreshList?.();
-      };
+      const all = this.plugin.rows;
+      if (this.selectedProjects.size) {
+        const available = new Set(all.map((x) => x.p));
+        for (const p of this.selectedProjects)
+          if (!available.has(p)) this.selectedProjects.delete(p);
+      }
+      updateStatuses();
+      updateProjects();
+      const filtered = this.statuses.size || this.selectedProjects.size;
       const q = this.query.trim().toLowerCase();
       const rows = all
         .filter(
@@ -2079,14 +2139,14 @@ class Journal extends ItemView {
               ? (x.t + " " + x.p).toLowerCase().replace(/\s+/g, " ").includes(q)
               : x.day === this.day) &&
             (!this.categoryFilter || x.share === (this.categoryFilter === 2)) &&
-            (!this.status || x.k === this.status - 1) &&
-            (!this.project || x.p === this.project),
+            (!this.statuses.size || this.statuses.has(x.k)) &&
+            (!this.selectedProjects.size || this.selectedProjects.has(x.p)),
         )
         .sort(journalOrder);
       count.setText(
         (this.categoryFilter
           ? ["", "Personal", "Work"][this.categoryFilter]
-          : q || this.status || this.project
+          : q || filtered
             ? "Matches"
             : "Entries") +
           " · " +
@@ -2098,17 +2158,27 @@ class Journal extends ItemView {
         list.createDiv({
           cls: "wl-empty",
           text:
-            q || this.categoryFilter || filter.selectedIndex || this.project
+            q || this.categoryFilter || filtered
               ? "No matches"
               : "Add your first entry for this day",
         });
-      const next = new Map<string, string>();
-      for (const x of all) if (x.from) next.set(x.id + x.from, x.day);
+      // A move links two dates, even when rescheduling backwards.
+      const moves = new Map<string, Map<string, string>>();
+      for (const x of all) {
+        if (!x.from) continue;
+        let chain = moves.get(x.id);
+        if (!chain) {
+          chain = new Map();
+          moves.set(x.id, chain);
+        }
+        chain.set(x.from, x.day);
+      }
       let targetItem: HTMLElement | undefined;
       for (let x of rows) {
         const untimed = !x.from && x.time === noTime;
         const item = row(list, untimed ? "wl-item db-untimed" : "wl-item"),
-          dest = next.get(x.id + x.day);
+          chain = moves.get(x.id),
+          dest = chain?.get(x.day);
         if (this.target?.id === x.id && this.target.day === x.day)
           targetItem = item;
 
@@ -2180,6 +2250,19 @@ class Journal extends ItemView {
         }
         if (dest)
           button(info, "→ " + dest, () => this.jump(dest, x.id), "db-next");
+        if (chain && (from || dest)) {
+          const count = chain.size;
+          const label = count === 1 ? "1 move" : count + " moves";
+          const die = info.createSpan({
+            cls: "db-move-count",
+            attr: { role: "img", title: label, "aria-label": label },
+          });
+          setIcon(die, "dice-" + Math.min(count, 6));
+          if (count > 6) {
+            die.setAttribute("data-overflow", "true");
+            die.createSpan({ text: "+" });
+          }
+        }
         if (q)
           button(info, x.day, () => this.navigate(x.day, false), "db-daylink");
         const tools = item.createDiv({ cls: "db-tools" });

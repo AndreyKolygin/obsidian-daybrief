@@ -196,7 +196,9 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
     TFile,
     Plugin: MockPlugin,
     Notice: class {},
-    setIcon() {},
+    setIcon(el, icon) {
+      el.icon = icon;
+    },
   }),
   URL,
   crypto: require("node:crypto"),
@@ -505,6 +507,85 @@ test("Переключение рабочей и личной записи в с
   assert.deepEqual(errors, []);
 });
 
+const toggleFilter = async (root, title, ...labels) => {
+  const trigger = root
+    .all()
+    .find(
+      (e) =>
+        e.cls === "db-multi-filter" &&
+        e.attr["aria-label"].startsWith(title + ","),
+    );
+  await trigger.onclick();
+  if (!labels.length) await dialog.btn("All " + title.toLowerCase()).onclick();
+  for (const label of labels) {
+    const check = dialog
+      .all()
+      .find((e) => e.type === "checkbox" && e.attr["aria-label"] === label);
+    assert(check, label);
+    check.checked = !check.checked;
+    check.onchange();
+  }
+  await dialog.btn("Done").onclick();
+};
+
+test("Journal and sidebar combine multiple statuses and projects with search and reset independently", async () => {
+  leaves.length = 0;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  await p.refresh();
+  const day = "2026-06-01";
+  p.rows = [
+    [0, "CRM"],
+    [1, "Atlas"],
+    [5, "CRM"],
+    [1, "Other"],
+    [0, ""],
+    [1, "CRM"],
+  ].map(([k, project], i) => ({
+    day: i === 5 ? "2026-06-02" : day,
+    time: "12:30",
+    id: String(i),
+    k,
+    p: project,
+    t: "Item " + i,
+    share: true,
+  }));
+  for (const parent of [workspace.rootSplit, workspace.rightSplit]) {
+    const v = p.factory({ app: p.app, getRoot: () => parent });
+    v.navigate(day, false);
+    const root = v.contentEl;
+    const visible = () =>
+      root
+        .querySelector(".wl-list")
+        .all()
+        .map((e) => e.textContent)
+        .filter((t) => /^Item /.test(t))
+        .sort();
+    await toggleFilter(root, "Statuses", "Done", "Planned");
+    await toggleFilter(root, "Projects", "CRM", "Atlas");
+    assert(root.btn("Statuses · 2") && root.btn("Projects · 2"));
+    assert.deepEqual(visible(), ["Item 0", "Item 1"]);
+    const search = root
+      .all()
+      .find((e) => e.attr?.["aria-label"] === "Search all days");
+    search.value = "Item";
+    search.oninput();
+    assert.deepEqual(visible(), ["Item 0", "Item 1", "Item 5"]);
+    await toggleFilter(root, "Projects", "CRM");
+    assert.deepEqual(visible(), ["Item 1"]);
+    await toggleFilter(root, "Projects");
+    assert.deepEqual(visible(), [
+      "Item 0",
+      "Item 1",
+      "Item 3",
+      "Item 4",
+      "Item 5",
+    ]);
+    await toggleFilter(root, "Statuses");
+    assert.equal(visible().length, 6);
+  }
+});
 const pick = async (el, name, i) => {
   const field = el.all().find((e) => e.attr?.["aria-label"] === name);
   assert(field, name);
@@ -558,9 +639,9 @@ test("Единая категория, ручной выбор, редактир
   assert(visible("Сверка") && !visible("Записка"));
   await pick(view.contentEl, "Filter by category", 2);
   assert(!visible("Сверка") && visible("Записка") && visible("Обсуждение"));
-  await pick(view.contentEl, "Status", 6);
+  await toggleFilter(view.contentEl, "Statuses", "Note");
   assert(visible("Записка") && !visible("Обсуждение"));
-  await pick(view.contentEl, "Status", 0);
+  await toggleFilter(view.contentEl, "Statuses");
   await pick(view.contentEl, "Filter by category", 0);
   assert(visible("Сверка") && visible("Записка"));
   const copy = new moduleMock.exports.default();
@@ -689,6 +770,10 @@ test("Подсказки, открытие внутренней ссылки, п
       view.contentEl.querySelector(".db-from").textContent,
       "↪ From 2026-03-01",
     );
+    assert.equal(
+      view.contentEl.querySelector(".db-move-count").attr["aria-label"],
+      "1 move",
+    );
     assert(!view.contentEl.querySelector(".wl-time"));
     const link = view.contentEl.querySelector(".db-wiki");
     assert.equal(link.textContent, "Результат");
@@ -729,7 +814,7 @@ test("Переход в обе стороны находит запись по I
     const v = p.factory({ app: p.app, getRoot: () => parent });
     v.navigate(moved.day, false);
     await pick(v.contentEl, "Filter by category", 2);
-    await pick(v.contentEl, "Status", 1);
+    await toggleFilter(v.contentEl, "Statuses", "Done");
     const back = v.contentEl.btn("↪ From " + original.day);
     v.captureInput.value = "Черновик";
     await back.onclick();
@@ -1209,6 +1294,36 @@ test("Empty day and completed day hide destination, Cancel makes no journal chan
   );
   assert.ok(dialog.querySelector(".db-end-date").hidden);
 });
+test("Move die caps at six and adds a plus only after six moves", async () => {
+  const p = await draftPlugin();
+  const days = Array.from({ length: 9 }, (_, i) => "2026-12-1" + i);
+  p.rows = [];
+  for (const [i, day] of days.entries()) {
+    p.rows.push({
+      day,
+      from: days[i - 1],
+      id: "die",
+      k: 1,
+      t: "Review",
+      p: "",
+      time: "12:00",
+      share: true,
+    });
+    const view = draftView(p, day);
+    const die = view.contentEl.querySelector(".db-move-count");
+    if (i === 0) assert(!die);
+    else {
+      assert.equal(die.icon, "dice-" + Math.min(i, 6));
+      assert.equal(die.attr.title, i === 1 ? "1 move" : i + " moves");
+      assert.equal(die.attr["data-overflow"], i > 6 ? "true" : undefined);
+      assert.equal(
+        die.children.map((c) => c.textContent).join(""),
+        i > 6 ? "+" : "",
+      );
+    }
+    await view.onClose();
+  }
+});
 test("Journal and sidebar group labels, project and both transfer links", async () => {
   const p = await draftPlugin(undefined, { showCategories: true });
   const days = ["2026-12-13", "2026-12-14", "2026-12-16"];
@@ -1236,9 +1351,16 @@ test("Journal and sidebar group labels, project and both transfer links", async 
         "ATC",
       );
       assert.deepEqual(
-        info.children.map((e) => e.textContent),
-        ["↪ From " + days[0], "→ " + days[2]],
+        info.children.map((e) => e.textContent ?? e.attr["aria-label"]),
+        ["↪ From " + days[0], "→ " + days[2], "2 moves"],
       );
+      for (const day of [days[0], days[2]]) {
+        v.navigate(day, false);
+        assert.equal(
+          v.contentEl.querySelector(".db-move-count").attr["aria-label"],
+          "2 moves",
+        );
+      }
       await v.onClose();
     }
   }
