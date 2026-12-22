@@ -31,6 +31,24 @@ export async function renderMarkdown(
     await MarkdownRenderer.render(app, text, staging, path, owner);
     const result = staging.cloneNode(true) as HTMLElement;
     result.className = "db-md markdown-rendered" + (compact ? " db-dense" : "");
+    // Cloning the rendered Markdown drops Obsidian's copy handlers.
+    for (const pre of result.querySelectorAll("pre")) {
+      const copy = pre.querySelector<HTMLElement>(".copy-code-button");
+      const code = pre.querySelector("code");
+      if (!copy || !code) continue;
+      copy.onclick = async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        try {
+          await navigator.clipboard.writeText(code.textContent ?? "");
+          new Notice("Code copied.", 1400);
+        } catch {
+          new Notice(
+            "Could not copy code. Select the code and copy it manually.",
+          );
+        }
+      };
+    }
     for (const list of result.querySelectorAll("ol")) {
       if (list.children.length >= 10) list.addClass("db-long-list");
     }

@@ -66,6 +66,7 @@ class MockElement {
     return this.all().filter((e) => e.tag === s);
   }
   querySelector(s) {
+    if (s === "code") return this.all().find((c) => c.tag === s);
     return this.all().find((c) => c.cls === s.slice(1));
   }
   btn(t) {
@@ -169,8 +170,14 @@ const workspace = {
   onLayoutReady: (fn) => fn(),
 };
 const moduleMock = {};
+const clipboard = {
+  writeText: async (text) => {
+    clipboard.text = text;
+  },
+};
 vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
   module: moduleMock,
+  navigator: { clipboard },
   Event,
   createDiv: () => new MockElement(),
   require: () => ({
@@ -182,6 +189,11 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
     MarkdownRenderer: {
       render(app, text, el) {
         el.setText(text);
+        for (const block of text.matchAll(/^```[^\n]*\n([\s\S]*?)^```$/gm)) {
+          const pre = el.createEl("pre");
+          pre.createEl("button", { cls: "copy-code-button", text: "Copy" });
+          pre.createEl("code", { text: block[1] });
+        }
         for (const task of text.matchAll(/^ *- \[([ xX])\] /gm)) {
           const check = el.createEl("input", {
             type: "checkbox",
@@ -1718,4 +1730,34 @@ test("Toolbar stamps use local time, current formats and the active selection", 
   stamp("Insert date");
   assert.equal(changes, 4);
   dialog.modal.close();
+});
+
+test("Copy code keeps whitespace and isolates each rendered block", async () => {
+  const p = await draftPlugin();
+  const day = "2026-12-22";
+  const blocks = ["  const x = 1;\n\n\treturn x;\n", "  <div>&</div>  \n"];
+  p.rows = [
+    {
+      day,
+      id: "copy",
+      time: "12:30",
+      k: 5,
+      p: "",
+      share: false,
+      t: blocks.map((code) => "```js\n" + code + "```").join("\nOther text\n"),
+    },
+  ];
+  const view = draftView(p, day);
+  await Promise.resolve();
+  const buttons = view.contentEl
+    .all()
+    .filter((el) => el.cls === "copy-code-button");
+  assert.equal(buttons.length, 2);
+  for (const [index, button] of buttons.entries()) {
+    const event = new Event("click", { bubbles: true, cancelable: true });
+    await button.onclick(event);
+    assert(event.defaultPrevented && event.cancelBubble);
+    assert.equal(clipboard.text, blocks[index]);
+  }
+  await view.onClose();
 });
