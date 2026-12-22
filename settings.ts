@@ -19,6 +19,8 @@ export const defaults = {
   renderMarkdown: true,
   livePreview: false,
   toolbar: "focus",
+  dateStampFormat: "YYYY-MM-DD",
+  timeStampFormat: "HH:mm",
   renderReports: true,
   compactLists: true,
   autoSaveDrafts: true,
@@ -203,6 +205,24 @@ export class PreferencesTab extends PluginSettingTab {
               type: "dropdown",
               key: "toolbar",
               options: { focus: "On focus", always: "Always", off: "Never" },
+            },
+          },
+          {
+            name: "Date stamp format",
+            desc: "Use Moment.js tokens such as DD.MM.YYYY or YYYY-MM-DD HH:mm for both date and time.",
+            control: {
+              type: "text",
+              key: "dateStampFormat",
+              placeholder: defaults.dateStampFormat,
+            },
+          },
+          {
+            name: "Time stamp format",
+            desc: "Use Moment.js tokens such as HH:mm:ss or h:mm A.",
+            control: {
+              type: "text",
+              key: "timeStampFormat",
+              placeholder: defaults.timeStampFormat,
             },
           },
           {

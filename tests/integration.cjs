@@ -171,8 +171,10 @@ const workspace = {
 const moduleMock = {};
 vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
   module: moduleMock,
+  Event,
   createDiv: () => new MockElement(),
   require: () => ({
+    moment: { utc: () => require("moment").utc([2026, 11, 25, 13, 45, 9]) },
     Component: class {
       load() {}
       unload() {}
@@ -297,7 +299,7 @@ test("Настройки, повторное открытие и синхрон�
   await p.refresh();
   assert.equal(
     p.tab.getSettingDefinitions().flatMap((g) => g.items).length,
-    21,
+    23,
   );
   const groups = p.tab.getSettingDefinitions();
   assert.equal(
@@ -1671,4 +1673,49 @@ test("Mobile entry follows keyboard resize and viewport scrolling until closed",
   } finally {
     platform.isMobile = false;
   }
+});
+
+test("Toolbar stamps use local time, current formats and the active selection", async () => {
+  const p = await draftPlugin();
+  p.quick("abc");
+  const input = dialog.all().find((e) => e.tag === "textarea");
+  const stamp = (name) =>
+    dialog
+      .all()
+      .find((e) => e.attr?.["aria-label"] === name)
+      .onclick();
+  const now = require("moment").utc([2026, 11, 25, 13, 45, 9]).local();
+  input.selectionStart = 1;
+  input.selectionEnd = 2;
+  input.setRangeText = (text, start, end, mode) => {
+    assert.equal(mode, "end");
+    input.value = input.value.slice(0, start) + text + input.value.slice(end);
+    input.selectionStart = input.selectionEnd = start + text.length;
+  };
+  let changes = 0;
+  input.dispatchEvent = (e) => {
+    assert.equal(e.type, "input");
+    changes++;
+    input.oninput();
+  };
+  stamp("Insert date");
+  assert.equal(input.value, "a" + now.format("YYYY-MM-DD") + "c");
+  assert.equal(input.selectionStart, 11);
+  assert(input.focused);
+  await p.tab.setControlValue("timeStampFormat", " HH:mm:ss");
+  stamp("Insert time");
+  assert.equal(input.value, "a" + now.format("YYYY-MM-DD HH:mm:ss") + "c");
+  await p.tab.setControlValue("dateStampFormat", "DD.MM.YYYY HH:mm");
+  input.selectionStart = 0;
+  input.selectionEnd = input.value.length;
+  stamp("Insert date");
+  assert.equal(input.value, now.format("DD.MM.YYYY HH:mm"));
+  await p.tab.setControlValue("timeStampFormat", "");
+  input.selectionStart = input.selectionEnd = 0;
+  stamp("Insert time");
+  assert.equal(input.value, now.format("HH:mmDD.MM.YYYY HH:mm"));
+  input.readOnly = true;
+  stamp("Insert date");
+  assert.equal(changes, 4);
+  dialog.modal.close();
 });

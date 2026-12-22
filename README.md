@@ -45,6 +45,8 @@ Select the clock when adding or editing an entry. Enter a time, select **Now** t
 
 Select text and use the toolbar for emphasis, highlights, links, lists, quotes or code. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link.
 
+The calendar and clock buttons insert the current local date or time at the cursor, replacing any selection. In **Settings → DayBrief → Formatting**, set each stamp format using Moment.js tokens. Use `DD.MM.YYYY HH:mm` to insert both in one click. Clear a format to restore its default. Stamps are plain text and leave the entry time unchanged.
+
 Use the eye button to toggle **Live Preview**. It starts off and remembers your choice. In the edit window, the preview grows to fit the available space. Long previews scroll separately so **Save** stays visible. When you insert a code block, the editor scrolls to the cursor.
 
 ![Markdown source, formatting toolbar and live preview of a launch checklist](docs/screenshots/format-en.jpg)

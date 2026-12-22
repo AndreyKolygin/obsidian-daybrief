@@ -1,6 +1,13 @@
-import { App, Component, MarkdownRenderer, Notice, setIcon } from "obsidian";
+import {
+  App,
+  Component,
+  MarkdownRenderer,
+  Notice,
+  moment,
+  setIcon,
+} from "obsidian";
 import { actions, editMarkdown, Action, taskMarkers } from "./format";
-import type { Preferences } from "./settings";
+import { defaults, type Preferences } from "./settings";
 
 export interface TaskControls {
   text: () => string;
@@ -247,23 +254,34 @@ export function attachEditor(
     tools.hidden = true;
     void renderMarkdown(app, page, text, source, prefs.compactLists);
   }
-  function apply(action: Action) {
+  function apply(action: Action | "dateStampFormat" | "timeStampFormat") {
     if (input.readOnly) return;
-    const change = editMarkdown(
-      input.value,
-      input.selectionStart,
-      input.selectionEnd,
-      action,
-    );
+    const { selectionStart: start, selectionEnd: end } = input;
     edit();
-    input.setRangeText(change.text, change.from, change.to, "end");
-    input.setSelectionRange(change.start, change.end);
+    if (action === "dateStampFormat" || action === "timeStampFormat") {
+      const format = prefs[action].trim() ? prefs[action] : defaults[action];
+      input.setRangeText(
+        moment.utc().local().format(format),
+        start,
+        end,
+        "end",
+      );
+    } else {
+      const change = editMarkdown(input.value, start, end, action);
+      input.setRangeText(change.text, change.from, change.to, "end");
+      input.setSelectionRange(change.start, change.end);
+    }
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.ownerDocument.defaultView?.requestAnimationFrame(() =>
       revealSelection(input),
     );
   }
-  for (const [action, label, icon] of actions) {
+  const toolbar = [
+    ["dateStampFormat", "Insert date", "calendar-days"],
+    ["timeStampFormat", "Insert time", "clock"],
+    ...actions,
+  ] as const;
+  for (const [action, label, icon] of toolbar) {
     const b = formatting.createEl("button", {
       cls: "clickable-icon",
       attr: { type: "button", title: label, "aria-label": label },

@@ -902,6 +902,13 @@
 .db-center .wl-item:hover {
   background: var(--background-modifier-hover);
 }
+.wl hr {
+  margin: 0.5rem 0;
+}
+.theme-dark .wl .wl-item:hover hr {
+  --hr-color: var(--text-muted);
+  border-color: var(--hr-color);
+}
 @container (max-width:680px) {
   .db-center .wl-top .db-week-nav {
     order: 3;

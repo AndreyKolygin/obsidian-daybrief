@@ -1,7 +1,7 @@
 {
   "name": "daybrief",
   "private": true,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "scripts": {
     "build": "tsc --noEmit && esbuild main.ts --bundle --platform=browser --external:obsidian --format=cjs --target=es2020 --outfile=main.js",
     "test": "esbuild tests/unit.cjs --bundle --platform=node --outfile=dist/unit.cjs && node --test dist/unit.cjs tests/integration.cjs",
@@ -13,6 +13,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.6.0",
     "globals": "^16.5.0",
+    "moment": "2.31.0",
     "obsidian": "1.14.4",
     "prettier": "^3.10.2",
     "typescript": "5.9.3",
