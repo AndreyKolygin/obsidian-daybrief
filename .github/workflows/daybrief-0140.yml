@@ -1,0 +1,29 @@
+name: Prepare DayBrief 0.14.0
+on:
+  push:
+    branches: [release-assets-0.14.0]
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 91c5bec6a913cf156425edc2cf4a687a7659d993
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run lint && npm run build && npm test
+      - run: |
+          sha256sum -c <<'SUMS'
+          8433f626b53bc1ee8f1fa6c486b4f180098246f63f4e26a3cc3b445564f868a7  main.js
+          7a4fb611014079f89e777945f80959e50a2b41a6e2a1a7776eb5fba4de4a7dd5  manifest.json
+          ce6ada3e0ff96a58c1204988e1c27754542a17fe63a26b24848f169207787eeb  styles.css
+          SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view 0.14.0 --json isDraft --jq .isDraft)" = true
+          gh release upload 0.14.0 main.js styles.css manifest.json
