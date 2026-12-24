@@ -14,7 +14,7 @@ Requires Obsidian 1.13.0 or later. The interface and report headings are in Engl
 
 Open **DayBrief: Open journal** from the command palette or select the notebook icon. Keep the journal in a tab or either sidebar. Assign a hotkey to **DayBrief: Quick entry** to log something for today from any note.
 
-Press Enter to save or Shift+Enter to add a line. Type `[[` for note suggestions. Add a project at the end with `#Project`. A prefix followed by a space sets the entry type. Select **?** to show or hide the shortcut list.
+By default, Enter saves and Shift+Enter adds a line. On macOS these keys are Return and ⇧ Return. Type `[[` for note suggestions. Add a project at the end with `#Project`. A prefix followed by a space sets the entry type. Select **?** to show or hide the shortcut list.
 
 | Example | Type |
 | --- | --- |
@@ -32,6 +32,10 @@ The status and Work or Personal label sit together. The project name appears bel
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
 Select **All statuses** or **All projects** to check multiple values in the journal or sidebar. An entry must match one selected status and one selected project. Leave a filter empty to include all values. Choose **Done** to close the list.
+
+### Choose how Enter works
+
+Under **Settings → DayBrief → New entries**, choose separate desktop and mobile shortcuts for the journal, sidebar, quick entry and editing. Keep the default, use Enter and Shift+Enter for new lines, or use Enter for a new line and Shift+Enter to save. **Ctrl+Enter** (**⌘ Return** on macOS) and the save button work in all three modes. On a phone, choose the second option to write multiple paragraphs and tap the button to save.
 
 ## Set an entry time
 

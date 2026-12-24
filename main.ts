@@ -4,6 +4,7 @@ import { wikiPicker } from "./wiki";
 import { planChange, commitChange, folderName, Mode, Plan } from "./migration";
 import {
   defaults,
+  entryKeys,
   PreferencesTab,
   Place,
   nextDay,
@@ -54,7 +55,7 @@ const VIEW = "daybrief-journal";
 const daily = /(?:^|\/)(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})\.md$/;
 const closed = "<!-- daybrief:closed -->";
 const entryTips =
-  "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   Shift+Enter – new line";
+  "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   ";
 const pretty = (s: string) =>
   date(s).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -98,8 +99,8 @@ function button(
   };
   return b;
 }
-function shortcuts(host: Box, controls: Box, cls: string) {
-  const hint = host.createDiv({ cls: "wl-hint", text: entryTips });
+function shortcuts(host: Box, controls: Box, cls: string, hintText: string) {
+  const hint = host.createDiv({ cls: "wl-hint", text: entryTips + hintText });
   hint.id = "db-tips-" + crypto.randomUUID();
   hint.hidden = true;
   const toggle = button(
@@ -1015,7 +1016,6 @@ export default class DayBrief extends Plugin {
       attr: {
         rows: "1",
         "aria-label": "Entry text",
-        title: "Shift+Enter – new line · Enter – save",
       },
     });
     input.value = x?.t ?? text.replace(/\r\n?/g, "\n");
@@ -1116,7 +1116,8 @@ export default class DayBrief extends Plugin {
     panel.id = "db-time-" + crypto.randomUUID();
     panel.hidden = true;
     const timeField = field(panel, "Entry time", "", "time");
-    if (!compact && prefs.hints) shortcuts(form, actions, "wl-icon wl-help");
+    if (!compact && prefs.hints)
+      shortcuts(form, actions, "wl-icon wl-help", entryKeys(prefs).hint);
     const toggleTime = button(
       actions,
       "Set entry time",
@@ -1190,7 +1191,6 @@ export default class DayBrief extends Plugin {
       "check",
     );
     paintTime();
-    this.captureUpdates.set(input, sync);
     sync();
     draft = this.drafts.bind(
       input,
@@ -1274,17 +1274,32 @@ export default class DayBrief extends Plugin {
       compact ? "corner-down-left" : "",
     );
     if (compact) save.addClass("wl-submit");
+    const updateKeys = () => {
+      const { hint, quick } = entryKeys(prefs);
+      if (!x) {
+        const label = quick ? "Log ↵" : "Log";
+        save.setAttribute("aria-label", label);
+        if (compact) setIcon(save, quick ? "corner-down-left" : "send");
+        else save.setText(label);
+      }
+      input.title = hint;
+      save.title = hint;
+      root.querySelector<HTMLElement>(".wl-hint")?.setText(entryTips + hint);
+    };
+    updateKeys();
+    this.captureUpdates.set(input, () => {
+      sync();
+      updateKeys();
+    });
     for (const f of [input, project])
       f.onkeydown = (e) => {
+        if (e.defaultPrevented || e.isComposing || e.key === "Process") return;
         if (f === input && suggest(e)) return;
-        if (
-          e.key === "Enter" &&
-          !e.isComposing &&
-          !(f === input && e.shiftKey)
-        ) {
-          e.preventDefault();
-          save.click();
-        }
+        if (e.key !== "Enter" && e.code !== "Enter" && e.code !== "NumpadEnter")
+          return;
+        if (f === input && !entryKeys(prefs).saves(e)) return;
+        e.preventDefault();
+        if (!e.repeat) save.click();
       };
     return input;
   }
@@ -2033,7 +2048,13 @@ class Journal extends ItemView {
     const bar = row(root, "db-actions");
     const count = bar.createEl("strong");
     const showTips = this.side && this.plugin.settings.hints;
-    if (showTips) shortcuts(root, bar, "wl-push wl-icon wl-help");
+    if (showTips)
+      shortcuts(
+        root,
+        bar,
+        "wl-push wl-icon wl-help",
+        entryKeys(this.plugin.settings).hint,
+      );
     const filters = this.side
       ? row(root, "db-filters")
       : row(bar, "db-filters");

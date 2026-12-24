@@ -311,7 +311,7 @@ test("Настройки, повторное открытие и синхрон�
   await p.refresh();
   assert.equal(
     p.tab.getSettingDefinitions().flatMap((g) => g.items).length,
-    23,
+    25,
   );
   const groups = p.tab.getSettingDefinitions();
   assert.equal(
@@ -1760,4 +1760,89 @@ test("Copy code keeps whitespace and isolates each rendered block", async () => 
     assert.equal(clipboard.text, blocks[index]);
   }
   await view.onClose();
+});
+
+test("Entry shortcuts follow desktop and mobile preferences across layouts and preserve drafts", async () => {
+  const p = await draftPlugin(undefined, { hints: true });
+  const check = (input, save, mods, expected) => {
+    let clicked = false,
+      prevented = false;
+    save.click = () => {
+      clicked = true;
+    };
+    input.onkeydown({
+      key: "Enter",
+      code: "Enter",
+      preventDefault() {
+        prevented = true;
+      },
+      ...mods,
+    });
+    assert.equal(clicked, expected, JSON.stringify(mods));
+    assert.equal(prevented, expected);
+  };
+  try {
+    for (const mac of [false, true]) {
+      platform.isMacOS = mac;
+      const mod = mac ? { metaKey: true } : { ctrlKey: true };
+      const label = mac ? "⌘ Return" : "Ctrl+Enter";
+      const definitions = p.tab.getSettingDefinitions().flatMap((g) => g.items);
+      assert(
+        definitions
+          .find((d) => d.control?.key === "desktopEnter")
+          .control.options.multiline.includes(label),
+      );
+      for (const parent of [workspace.rootSplit, workspace.rightSplit]) {
+        p.settings.desktopEnter = "quick";
+        const v = draftView(p, "2026-12-23", parent);
+        leaves.push({ view: v });
+        const input = v.captureInput;
+        input.value = "Черновик Draft";
+        const save = v.contentEl
+          .all()
+          .find((e) => e.attr?.["aria-label"] === "Log ↵");
+        check(input, save, {}, true);
+        check(input, save, { shiftKey: true }, false);
+        check(input, save, { isComposing: true }, false);
+        check(input, save, { altKey: true }, false);
+        check(input, save, mod, true);
+        await p.tab.setControlValue("desktopEnter", "multiline");
+        assert.equal(v.captureInput.value, "Черновик Draft");
+        assert(input.title.includes(label));
+        assert(
+          v.contentEl
+            .querySelector(".wl-hint")
+            .textContent.includes(input.title),
+        );
+        check(input, save, {}, false);
+        check(input, save, { shiftKey: true }, false);
+        check(input, save, mod, true);
+        check(input, save, mac ? { ctrlKey: true } : { metaKey: true }, false);
+        await p.tab.setControlValue("desktopEnter", "reverse");
+        assert(input.title.includes(mac ? "⇧ Return" : "Shift+Enter"));
+        check(input, save, {}, false);
+        check(input, save, { shiftKey: true }, true);
+        check(input, save, { ...mod, code: "NumpadEnter" }, true);
+        leaves.pop();
+        await v.onClose();
+      }
+    }
+    platform.isMacOS = false;
+    platform.isMobile = true;
+    platform.isIosApp = true;
+    await p.tab.setControlValue("mobileEnter", "multiline");
+    p.quick("Текст");
+    const input = dialog.all().find((e) => e.tag === "textarea");
+    const save = dialog.btn("Log");
+    assert(input.title.includes("⌘ Return"));
+    check(input, save, {}, false);
+    check(input, save, { shiftKey: true }, false);
+    check(input, save, { metaKey: true }, true);
+    dialog.modal.close();
+  } finally {
+    platform.isMobile = false;
+    platform.isIosApp = false;
+    platform.isMacOS = false;
+    leaves.length = 0;
+  }
 });

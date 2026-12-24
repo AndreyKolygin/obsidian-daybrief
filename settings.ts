@@ -1,5 +1,10 @@
 import { types, date, iso } from "./core";
-import { App, PluginSettingTab, SettingDefinitionItem } from "obsidian";
+import {
+  App,
+  Platform,
+  PluginSettingTab,
+  SettingDefinitionItem,
+} from "obsidian";
 import type DayBrief from "./main";
 
 export type Place = "tab" | "left" | "right";
@@ -7,6 +12,8 @@ export const defaults = {
   root: "DayBrief",
   place: "tab" as Place,
   hints: true,
+  desktopEnter: "quick",
+  mobileEnter: "quick",
   kind: "0",
   showCategories: true,
   category: "auto",
@@ -28,6 +35,42 @@ export const defaults = {
   draftDays: "7",
 };
 export type Preferences = typeof defaults;
+function enterLabels(apple: boolean) {
+  const key = apple ? "Return" : "Enter";
+  const shift = apple ? "⇧ Return" : "Shift+Enter";
+  const mod = apple ? "⌘ Return" : "Ctrl+Enter";
+  return {
+    key,
+    options: {
+      quick: `${key} saves · ${shift} adds a line`,
+      multiline: `${key} adds a line · ${mod} saves`,
+      reverse: `${key} adds a line · ${shift} saves`,
+    },
+    mod,
+  };
+}
+
+export function entryKeys(prefs: Preferences) {
+  const apple = Platform.isMacOS || Platform.isIosApp;
+  const { options, mod } = enterLabels(apple);
+  const mode = Platform.isMobile ? prefs.mobileEnter : prefs.desktopEnter;
+  const multiline = mode === "multiline";
+  const reverse = mode === "reverse";
+  const hint = multiline
+    ? options.multiline
+    : (reverse ? options.reverse : options.quick) + " · " + mod + " also saves";
+  return {
+    hint,
+    quick: !reverse && !multiline,
+    saves: (event: KeyboardEvent) => {
+      if (event.altKey) return false;
+      if (apple ? event.metaKey : event.ctrlKey) return true;
+      if (event.ctrlKey || event.metaKey || multiline) return false;
+      return reverse === Boolean(event.shiftKey);
+    },
+  };
+}
+
 export const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const weekOrder = [1, 2, 3, 4, 5, 6, 0];
 
@@ -67,6 +110,8 @@ export class PreferencesTab extends PluginSettingTab {
     super(app, owner);
   }
   getSettingDefinitions(): SettingDefinitionItem<keyof Preferences>[] {
+    const desktop = enterLabels(Platform.isMacOS);
+    const mobile = enterLabels(Platform.isIosApp || Platform.isMacOS);
     return [
       {
         type: "group",
@@ -112,6 +157,26 @@ export class PreferencesTab extends PluginSettingTab {
         type: "group",
         heading: "New entries",
         items: [
+          {
+            name: "Desktop " + desktop.key + " behavior",
+            desc:
+              desktop.mod +
+              " saves in every mode, including when editing an entry.",
+            control: {
+              type: "dropdown",
+              key: "desktopEnter",
+              options: desktop.options,
+            },
+          },
+          {
+            name: "Mobile " + mobile.key + " behavior",
+            desc: "On a touch keyboard, use the save button for multiline entries.",
+            control: {
+              type: "dropdown",
+              key: "mobileEnter",
+              options: mobile.options,
+            },
+          },
           {
             name: "Show personal and work categories",
             desc: "Turn off to hide the category picker, labels and filter. New entries still use the default category.",
