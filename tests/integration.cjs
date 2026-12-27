@@ -2081,3 +2081,81 @@ test("Settings changed on another device apply without a restart", async () => {
   assert.equal(p.settings.root, "Other");
   leaves.length = 0;
 });
+
+test("Only files of the current journal trigger a refresh", async () => {
+  files.clear();
+  saved = undefined;
+  leaves.length = 0;
+  const p = new moduleMock.exports.default();
+  const events = {};
+  const watched = { ...vault, on: (name, fn) => (events[name] = fn) };
+  p.app = { vault: watched, workspace };
+  await p.onload();
+  await p.refresh();
+  let count = 0;
+  p.refresh = async () => {
+    count++;
+  };
+  const fires = async (name, ...args) => {
+    count = 0;
+    events[name](...args);
+    await new Promise((done) => setTimeout(done, 380));
+    return count;
+  };
+  const file = "2026/12/2026-12-20.md";
+  assert.equal(await fires("modify", { path: "Diary/" + file }), 0);
+  assert.equal(await fires("modify", { path: "Archive/DayBrief/" + file }), 0);
+  assert.equal(await fires("modify", { path: "DayBrief/" + file }), 1);
+  // Deleting the current file brings the legacy one back, so it must count.
+  vault.create("Worklog/" + file, "");
+  assert.equal(await fires("delete", { path: "DayBrief/" + file }), 1);
+  assert.equal(await fires("modify", { path: "Worklog/" + file }), 1);
+  assert.equal(
+    await fires("rename", { path: "Diary/" + file }, "DayBrief/" + file),
+    1,
+  );
+  p.settings.root = "Work";
+  assert.equal(await fires("modify", { path: "DayBrief/" + file }), 0);
+  assert.equal(await fires("modify", { path: "Work/" + file }), 1);
+  p.settings.root = "/";
+  assert.equal(await fires("modify", { path: file }), 1);
+  p.onunload();
+});
+
+test("Typing in text settings redraws the journal once or not at all", async () => {
+  files.clear();
+  saved = undefined;
+  leaves.length = 0;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  const view = p.factory({ app: p.app, getRoot: () => workspace.rootSplit });
+  leaves.push({ view });
+  await view.onOpen();
+  let draws = 0;
+  const draw = view.draw.bind(view);
+  view.draw = () => {
+    draws++;
+    draw();
+  };
+  const pause = () => new Promise((done) => setTimeout(done, 430));
+  for (const value of ["D", "DD", "DD.MM"])
+    await p.tab.setControlValue("dateStampFormat", value);
+  await pause();
+  assert.equal(draws, 0);
+  assert.equal(saved.dateStampFormat, "DD.MM");
+  for (const value of ["A", "At", "Atlas"])
+    await p.tab.setControlValue("project", value);
+  assert.equal(draws, 0);
+  assert.equal(saved.project, "Atlas");
+  await pause();
+  assert.equal(draws, 1);
+  assert.equal(
+    view.contentEl.all().find((e) => e.placeholder === "+ Project").value,
+    "Atlas",
+  );
+  await p.tab.setControlValue("showCategories", false);
+  assert.equal(draws, 2);
+  p.onunload();
+  leaves.length = 0;
+});

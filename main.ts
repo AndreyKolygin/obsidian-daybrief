@@ -304,7 +304,16 @@ export default class DayBrief extends Plugin {
   async saveSettings() {
     await this.saveData(this.settings);
   }
-  applyPreferences() {
+  private preferencesTimer?: number;
+  applyPreferences(delay = 0) {
+    window.clearTimeout(this.preferencesTimer);
+    if (delay) {
+      this.preferencesTimer = window.setTimeout(
+        () => this.applyPreferences(),
+        delay,
+      );
+      return;
+    }
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
       if (leaf.view instanceof Journal) leaf.view.preferencesChanged();
     }
@@ -689,7 +698,7 @@ export default class DayBrief extends Plugin {
     );
     const vault = this.app.vault;
     const changed = (f: { path: string }, old = "") => {
-      if (!daily.test(f.path) && !daily.test(old)) return;
+      if (!this.isJournalPath(f.path) && !this.isJournalPath(old)) return;
       window.clearTimeout(this.timer);
       this.timer = window.setTimeout(() => {
         void this.refresh().catch(fail);
@@ -713,6 +722,7 @@ export default class DayBrief extends Plugin {
     this.drafts.stop();
     this.live = false;
     window.clearTimeout(this.timer);
+    window.clearTimeout(this.preferencesTimer);
   }
   private opening = Promise.resolve();
   show(summary = false, place: Place = this.settings.place, day = iso()) {
@@ -897,6 +907,17 @@ export default class DayBrief extends Plugin {
         .some((l) => l.view instanceof Journal && l.view.hasDraft())
     )
       throw Error("Save your journal or report changes first.");
+  }
+  // Check both locations: deleting a DayBrief file can reveal a legacy one.
+  private isJournalPath(path: string) {
+    const day = path.match(daily)?.[3];
+    if (!day) return false;
+    const current = pathFor(day, this.settings.root);
+    return (
+      path === current ||
+      (storageRoot(this.settings.root) === "DayBrief/" &&
+        path === current.replace(/^DayBrief\//, "Worklog/"))
+    );
   }
   journalPath(day: string) {
     const current = pathFor(day, this.settings.root);

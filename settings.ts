@@ -362,6 +362,9 @@ export class PreferencesTab extends PluginSettingTab {
     if (key === "autoSaveDrafts") this.owner.drafts.preferencesChanged();
     if (key === "draftDays") this.owner.drafts.prune();
     if (key === "category" || key === "renderMarkdown") this.refreshDomState();
-    this.owner.applyPreferences();
+    // The toolbar reads stamp formats when inserting them.
+    if (key === "dateStampFormat" || key === "timeStampFormat") return;
+    // Text fields report every character. Redraw after a pause in typing.
+    this.owner.applyPreferences(key === "project" ? 400 : 0);
   }
 }
