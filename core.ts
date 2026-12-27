@@ -18,7 +18,11 @@ const legacyTypes = [
 export const openTask = (k: number) => k >= 1 && k <= 3;
 export const pad = (n: number) => String(n).padStart(2, "0");
 export const iso = (d = new Date()) =>
-  [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+  [
+    String(d.getFullYear()).padStart(4, "0"),
+    pad(d.getMonth() + 1),
+    pad(d.getDate()),
+  ].join("-");
 export const clock = (d = new Date()) =>
   pad(d.getHours()) + ":" + pad(d.getMinutes());
 export const noTime = "--:--";
@@ -87,15 +91,25 @@ export interface Row {
   raw?: string;
   explicitMidnight?: boolean;
 }
-export function parseInput(text: string, k: number, p: string) {
+const typePrefix = /^([+!@?>])\s+/;
+const projectTag = /\s+#([\p{L}\p{N}_/-]+)$/u;
+// A shortcut already present in the saved text is part of that text. Only
+// shortcuts added while editing change the type or project.
+export function inputPrefix(text: string, saved = "") {
+  const prefix = text.match(typePrefix);
+  return prefix && prefix[1] !== saved.trimStart().match(typePrefix)?.[1]
+    ? prefix
+    : null;
+}
+export function parseInput(text: string, k: number, p: string, saved = "") {
   let t = text.replace(/\r\n?/g, "\n").trim();
-  const prefix = t.match(/^([+!@?>])\s+/);
+  const prefix = inputPrefix(t, saved);
   if (prefix) {
     k = "+>!@?".indexOf(prefix[1]) + 1;
     t = t.slice(prefix[0].length).trim();
   }
-  const tag = t.match(/\s+#([\p{L}\p{N}_/-]+)$/u);
-  if (tag) {
+  const tag = t.match(projectTag);
+  if (tag && tag[1] !== saved.trim().match(projectTag)?.[1]) {
     p = tag[1];
     t = t.slice(0, -tag[0].length).trim();
   }
@@ -179,6 +193,24 @@ export function read(md: string, day: string): Row[] {
     });
   }
   return rows;
+}
+export const closed = "<!-- daybrief:closed -->";
+const journalMark = "<!-- daybrief:journal -->";
+export const isClosed = (md: string) =>
+  md.includes(closed) || md.includes("<!-- worklog:closed -->");
+// Recognize our own files so other notes with the same name stay untouched.
+export const isJournal = (md: string, day: string) =>
+  !md.trim() ||
+  md.trim() === "# " + day ||
+  md.includes("<!-- wl:") ||
+  md.includes(journalMark) ||
+  isClosed(md);
+// Without its last entry, a file with other text would look like a foreign note.
+export function remove(md: string, old: Row) {
+  const rest = replace(md, old);
+  if (isJournal(rest, old.day)) return rest;
+  const nl = rest.includes("\r\n") ? "\r\n" : "\n";
+  return rest + (rest.endsWith("\n") ? "" : nl) + journalMark + nl;
 }
 export function append(md: string, rows: Row[]) {
   const missing = rows.filter((x) => !md.includes("<!-- wl:" + x.id + " "));

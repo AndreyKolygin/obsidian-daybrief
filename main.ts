@@ -42,6 +42,11 @@ import {
   storageRoot,
   pathFor,
   parseInput,
+  inputPrefix,
+  closed,
+  isClosed,
+  isJournal,
+  remove,
   read,
   append,
   replace,
@@ -52,8 +57,8 @@ import {
 } from "./core";
 
 const VIEW = "daybrief-journal";
+const pageSize = 100;
 const daily = /(?:^|\/)(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})\.md$/;
-const closed = "<!-- daybrief:closed -->";
 const entryTips =
   "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   ";
 const pretty = (s: string) =>
@@ -199,6 +204,33 @@ function field(el: Box, label: string, value = "", type = "text") {
   });
   input.value = value;
   return input;
+}
+// Browsers report a change after every typed digit. Wait for Enter or for
+// the field to lose focus, but accept a date from the picker at once.
+function onDate(input: HTMLInputElement, commit: () => void) {
+  let typing = false;
+  const apply = () => {
+    typing = false;
+    commit();
+  };
+  input.addEventListener("pointerdown", () => (typing = false));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && typing) {
+      e.preventDefault();
+      apply();
+    } else if (/^(?:\d|Backspace|Delete|ArrowUp|ArrowDown)$/.test(e.key))
+      typing = true;
+  });
+  input.addEventListener("change", () => {
+    if (!typing) apply();
+  });
+  // Let a click on another control finish before the view is redrawn.
+  input.addEventListener("blur", () => {
+    if (typing)
+      window.setTimeout(() => {
+        if (typing && input.isConnected) apply();
+      }, 200);
+  });
 }
 function projects(rows: Row[]) {
   return [...new Set(rows.map((x) => x.p).filter(Boolean))].sort((a, b) =>
@@ -556,12 +588,36 @@ export default class DayBrief extends Plugin {
     paint();
     m.open();
   }
+  private async storedSettings() {
+    const data = (await this.loadData()) as Parameters<
+      typeof loadPreferences
+    >[0];
+    if (!data) return null;
+    const settings = loadPreferences(data);
+    settings.root ??= defaults.root;
+    return settings;
+  }
+  // Another device or program has changed data.json.
+  async onExternalSettingsChange() {
+    try {
+      await this.refresh(async () => {
+        const settings = await this.storedSettings();
+        if (!settings) return;
+        storageRoot(settings.root);
+        this.drafts.flushAll();
+        // Open editors hold a reference to this object.
+        Object.assign(this.settings, settings);
+      });
+      this.drafts.preferencesChanged();
+      this.drafts.prune();
+      this.applyPreferences();
+    } catch (e) {
+      fail(e);
+    }
+  }
   async onload() {
     this.live = true;
-    this.settings = loadPreferences(
-      (await this.loadData()) as Parameters<typeof loadPreferences>[0],
-    );
-    this.settings.root ??= defaults.root;
+    this.settings = (await this.storedSettings()) ?? { ...defaults };
     this.drafts = new Drafts(
       this.app,
       () => this.settings,
@@ -861,8 +917,7 @@ export default class DayBrief extends Plugin {
       if (!match || this.journalPath(match[3]) !== f.path) continue;
       const md = await vault.cachedRead(f);
       rows.push(...read(md, match[3]));
-      if (md.includes(closed) || md.includes("<!-- worklog:closed -->"))
-        done.add(match[3]);
+      if (isClosed(md)) done.add(match[3]);
     }
     // The vault also reports our own writes. Keep the existing row references
     // and DOM when that notification brings no new journal data.
@@ -887,7 +942,16 @@ export default class DayBrief extends Plugin {
   refresh(write?: () => Promise<void>) {
     return this.enqueue(async () => {
       if (write) await write();
-      const changed = await this.scan();
+      let changed: boolean;
+      try {
+        changed = await this.scan();
+      } catch (e) {
+        if (!write) throw e;
+        // The change is already on disk. Reporting it as failed would invite
+        // a second attempt and a duplicate entry.
+        fail(e);
+        return;
+      }
       if (this.live && (changed || write))
         this.app.workspace.getLeavesOfType(VIEW).forEach((l) => {
           if (l.view instanceof Journal) l.view.update();
@@ -933,12 +997,7 @@ export default class DayBrief extends Plugin {
       file = v.getAbstractFileByPath(path);
     if (file instanceof TFile)
       await v.process(file, (md) => {
-        if (
-          md.trim() &&
-          md.trim() !== "# " + day &&
-          !md.includes("<!-- wl:") &&
-          !md.includes(closed)
-        )
+        if (!isJournal(md, day))
           throw Error(
             "Another note already uses this path. Choose a separate folder for DayBrief.",
           );
@@ -951,7 +1010,9 @@ export default class DayBrief extends Plugin {
     }
   }
   change(x: Row, next?: Row) {
-    return this.refresh(() => this.patch(x.day, (md) => replace(md, x, next)));
+    return this.refresh(() =>
+      this.patch(x.day, (md) => (next ? replace(md, x, next) : remove(md, x))),
+    );
   }
   quick(text = "", x?: Row) {
     const m = modal(
@@ -1010,6 +1071,9 @@ export default class DayBrief extends Plugin {
     initialProject = this.settings.project,
     selected?: Draft,
   ) {
+    // A selected quote keeps its marker instead of becoming a type shortcut.
+    const original = x?.t ?? (/^\s*>\s/.test(text) ? "> " : "");
+    let literal = original;
     const form = root.createDiv({ cls: "wl-capture" });
     const input = form.createEl("textarea", {
       cls: "wl-entry",
@@ -1032,7 +1096,7 @@ export default class DayBrief extends Plugin {
         }
         void this.saveSettings().catch(fail);
       },
-      (s) => parseInput(s, 0, "").t,
+      (s) => parseInput(s, 0, "", literal).t,
     );
     this.editFields.set(input, edit);
     this.previewUpdates.set(input, refresh);
@@ -1052,7 +1116,8 @@ export default class DayBrief extends Plugin {
       "Entry type",
       (i) => {
         chosen = i;
-        input.value = input.value.replace(/^([+!@?>])\s+/, "");
+        const prefix = inputPrefix(input.value, literal);
+        if (prefix) input.value = input.value.slice(prefix[0].length);
         sync();
         draft?.change();
         edit();
@@ -1090,8 +1155,9 @@ export default class DayBrief extends Plugin {
       return b;
     });
     function sync() {
+      if (!x && !input.value.trim()) literal = "";
       input.rows = Math.min(8, input.value.split("\n").length);
-      const k = parseInput(input.value, chosen, project.value).k;
+      const k = parseInput(input.value, chosen, project.value, literal).k;
       kind.selectedIndex = k;
       group.hidden = !prefs.showCategories;
       bar.setAttribute("data-categories", String(prefs.showCategories));
@@ -1202,8 +1268,10 @@ export default class DayBrief extends Plugin {
         project: project.value,
         work,
         entryTime: selectedTime,
+        literal: literal || undefined,
       }),
       (v) => {
+        literal = v.literal ?? original;
         input.value = v.text;
         chosen = v.kind ?? Number(prefs.kind);
         project.value = v.project ?? "";
@@ -1227,6 +1295,7 @@ export default class DayBrief extends Plugin {
           input.value,
           kind.selectedIndex,
           project.value,
+          literal,
         );
         if (!parsed.t) {
           edit();
@@ -1653,9 +1722,7 @@ export default class DayBrief extends Plugin {
           if (copies.length) await this.patch(dest, (md) => append(md, copies));
           count = copies.length;
           await this.patch(day, (md) =>
-            md.includes(closed) || md.includes("<!-- worklog:closed -->")
-              ? md
-              : md + "\n" + closed + "\n",
+            isClosed(md) ? md : md + "\n" + closed + "\n",
           );
         });
         m.close();
@@ -1684,6 +1751,7 @@ class Journal extends ItemView {
   private heading?: Box;
   private captureInput?: HTMLTextAreaElement;
   private refreshList?: () => void;
+  private searchTimer?: number;
   private taskViews = new Map<Row, (next: Row) => void>();
   taskUpdated(old: Row, next: Row) {
     if (this.summary) {
@@ -1806,6 +1874,7 @@ class Journal extends ItemView {
     this.releaseDrafts();
   }
   private releaseDrafts() {
+    window.clearTimeout(this.searchTimer);
     this.plugin.drafts.close(this.captureInput);
     this.plugin.drafts.close(this.draft);
   }
@@ -1958,10 +2027,10 @@ class Journal extends ItemView {
       "chevron-right",
     );
     const d = field(line, "Go to date", this.day, "date");
-    d.onchange = () => {
-      if (d.value) this.navigate(d.value, this.summary);
+    onDate(d, () => {
+      if (d.value && d.value !== this.day) this.navigate(d.value, this.summary);
       d.value = this.day;
-    };
+    });
     this.calendar = root.createDiv({ cls: "wl-week" });
     line.hidden = this.calendar.hidden = inSide && !this.calendarOpen;
     this.body = root.createDiv();
@@ -2138,8 +2207,11 @@ class Journal extends ItemView {
     if (this.side) finish.setText("End day");
     search.oninput = () => {
       this.query = search.value;
-      this.refreshList?.();
+      window.clearTimeout(this.searchTimer);
+      this.searchTimer = window.setTimeout(() => this.refreshList?.(), 200);
     };
+    let shown = pageSize;
+    let listKey = "";
     this.refreshList = () => {
       categories.hidden = !this.plugin.settings.showCategories;
       categories.selectedIndex = this.categoryFilter;
@@ -2153,6 +2225,14 @@ class Journal extends ItemView {
       updateProjects();
       const filtered = this.statuses.size || this.selectedProjects.size;
       const q = this.query.trim().toLowerCase();
+      const key = JSON.stringify([
+        q,
+        this.categoryFilter,
+        [...this.statuses],
+        [...this.selectedProjects],
+      ]);
+      if (key !== listKey) shown = pageSize;
+      listKey = key;
       const rows = all
         .filter(
           (x) =>
@@ -2194,15 +2274,15 @@ class Journal extends ItemView {
         }
         chain.set(x.from, x.day);
       }
-      let targetItem: HTMLElement | undefined;
-      for (let x of rows) {
+      const targetIndex = rows.findIndex(
+        (x) => x.id === this.target?.id && x.day === this.target.day,
+      );
+      shown = Math.max(shown, targetIndex + 1);
+      const render = (x: Row) => {
         const untimed = !x.from && x.time === noTime;
         const item = row(list, untimed ? "wl-item db-untimed" : "wl-item"),
           chain = moves.get(x.id),
           dest = chain?.get(x.day);
-        if (this.target?.id === x.id && this.target.day === x.day)
-          targetItem = item;
-
         const labels = item.createDiv({ cls: "db-labels" });
         const kind = select(labels, types, x.k, "Change status", async (k) => {
           await this.plugin.change(x, { ...x, k });
@@ -2335,7 +2415,26 @@ class Journal extends ItemView {
             text: x.time,
             attr: { title: untimed ? "No time set" : "Entry time" },
           });
-      }
+        return item;
+      };
+      const items = rows.slice(0, shown).map(render);
+      const showMore = () => {
+        if (rows.length <= shown) return;
+        const more = button(
+          list,
+          "Show more · " + (rows.length - shown),
+          () => {
+            const start = shown;
+            shown += pageSize;
+            more.remove();
+            rows.slice(start, shown).forEach(render);
+            showMore();
+          },
+          "db-more",
+        );
+      };
+      showMore();
+      const targetItem = items[targetIndex];
       this.target = undefined;
       if (targetItem) {
         targetItem.tabIndex = -1;
@@ -2439,7 +2538,9 @@ class Journal extends ItemView {
       this.periodProject = project.selectedIndex > 0 ? project.value : "";
       refresh();
     };
-    range.onchange = project.onchange = a.onchange = b.onchange = changed;
+    range.onchange = project.onchange = changed;
+    onDate(a, changed);
+    onDate(b, changed);
     this.refreshList = refresh;
   }
 }

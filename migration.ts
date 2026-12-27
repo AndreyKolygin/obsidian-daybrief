@@ -1,5 +1,5 @@
 import { App, TFile } from "obsidian";
-import { read, storageRoot } from "./core";
+import { isJournal, read, storageRoot } from "./core";
 
 export type Mode = "move" | "new" | "open";
 type Entry = {
@@ -39,12 +39,7 @@ async function inventory(app: App, root: string) {
     if (m) {
       const md = await app.vault.cachedRead(file);
       rows = read(md, m[3]).length;
-      if (
-        !rows &&
-        !/<!-- (?:daybrief|worklog):closed -->/.test(md) &&
-        md.trim() !== "# " + m[3]
-      )
-        continue;
+      if (!md.trim() || (!rows && !isJournal(md, m[3]))) continue;
     }
     entries.push({ file, path, relative, report, rows });
   }

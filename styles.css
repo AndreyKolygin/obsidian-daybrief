@@ -876,7 +876,11 @@
 }
 .wl-main .wl-item {
   --db-row-tint: 0%;
-  background-color: color-mix(in srgb, var(--text-normal) var(--db-row-tint), transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--text-normal) var(--db-row-tint),
+    transparent
+  );
 }
 .wl-main .wl-item:nth-child(even) {
   --db-row-tint: 3%;
@@ -1135,6 +1139,10 @@
   animation: db-arrival 2.6s ease-out;
   outline: none;
 }
+.wl-main .wl-list .db-more {
+  display: block;
+  margin: 12px auto;
+}
 @keyframes db-arrival {
   0%,
   55% {
@@ -1350,7 +1358,10 @@ body .wl.wl-main .wl-row[hidden],
 .db-entry-container .db-entry-modal .wl-controls {
   margin-block: 4px;
 }
-.db-entry-container .db-entry-modal .wl-capture textarea.wl-entry:not(.db-measure) {
+.db-entry-container
+  .db-entry-modal
+  .wl-capture
+  textarea.wl-entry:not(.db-measure) {
   flex: 0 1 auto;
   max-height: clamp(64px, var(--db-visible-height) - 300px, 230px);
   overflow-y: auto;
@@ -1971,7 +1982,6 @@ body .wl.wl-main .wl-row[hidden],
   min-width: 36px;
 }
 
-
 .modal.wl-modal.db-days-modal {
   width: min(460px, 95vw);
 }
@@ -1994,7 +2004,11 @@ body .wl.wl-main .wl-row[hidden],
 }
 .wl .db-days button[aria-pressed="true"] {
   color: var(--db-day-off);
-  background: color-mix(in srgb, var(--db-day-off) 8%, var(--background-primary));
+  background: color-mix(
+    in srgb,
+    var(--db-day-off) 8%,
+    var(--background-primary)
+  );
   border-color: color-mix(in srgb, var(--db-day-off) 55%, var(--wl-edge));
   font-weight: 600;
 }

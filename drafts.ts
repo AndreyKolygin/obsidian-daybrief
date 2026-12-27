@@ -7,6 +7,8 @@ type Value = {
   project?: string;
   work?: boolean;
   entryTime?: string;
+  // Text whose leading shortcut or trailing tag must stay literal.
+  literal?: string;
 };
 export type Draft = {
   key: string;

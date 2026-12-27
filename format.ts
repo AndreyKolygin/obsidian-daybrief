@@ -106,7 +106,12 @@ export function editMarkdown(
               ? "[["
               : "`";
   const close = action === "wiki" ? "]]" : marker;
+  // Two asterisks mean bold. Only an odd run contains an italic marker.
+  const italic =
+    /\**$/.exec(value.slice(0, start))![0].length % 2 === 1 &&
+    /^\**/.exec(value.slice(end))![0].length % 2 === 1;
   if (
+    (action !== "italic" || italic) &&
     start >= marker.length &&
     value.slice(start - marker.length, start) === marker &&
     value.slice(end, end + close.length) === close

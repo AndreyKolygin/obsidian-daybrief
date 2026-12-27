@@ -34,6 +34,7 @@ test("Календарь на границах года, месяца и пер�
   assert.deepEqual(period(b, 1), ["2026-12-28", "2027-01-03"]);
   assert.deepEqual(period("2024-02-08", 2), ["2024-02-01", "2024-02-29"]);
   assert.equal(plus("2026-03-28", 1), "2026-03-29");
+  assert.equal(plus("0002-12-27", 1), "0002-12-28");
 });
 test("Все сокращения и многострочный ввод", () => {
   for (const [i, p] of [..."+>!@?"].entries())
@@ -256,6 +257,16 @@ test("Markdown wrapping, selection and toggle", () => {
     assert.equal(c.text, left + "test" + right);
     assert.equal(editMarkdown(c.text, c.start, c.end, action).text, "test");
   }
+  /** @param {string} text @param {"bold" | "italic"} action */
+  const toggle = (text, action) => {
+    const start = text.indexOf("word");
+    const c = editMarkdown(text, start, start + 4, action);
+    return text.slice(0, c.from) + c.text + text.slice(c.to);
+  };
+  assert.equal(toggle("**word**", "italic"), "***word***");
+  assert.equal(toggle("***word***", "italic"), "**word**");
+  assert.equal(toggle("***word***", "bold"), "*word*");
+  assert.equal(toggle("*word*", "bold"), "***word***");
   const url = "https://example.org";
   const c = editMarkdown(url, 0, url.length, "link");
   assert.equal(c.text, "[link text](" + url + ")");

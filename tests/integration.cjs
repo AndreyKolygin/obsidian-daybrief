@@ -19,6 +19,10 @@ class MockElement {
   addEventListener(name, fn) {
     this["listener" + name] = fn;
   }
+  isConnected = true;
+  remove() {
+    this.removed = true;
+  }
   replaceChildren(...items) {
     this.children = items;
   }
@@ -585,6 +589,7 @@ test("Journal and sidebar combine multiple statuses and projects with search and
       .find((e) => e.attr?.["aria-label"] === "Search all days");
     search.value = "Item";
     search.oninput();
+    await new Promise((done) => setTimeout(done, 230));
     assert.deepEqual(visible(), ["Item 0", "Item 1", "Item 5"]);
     await toggleFilter(root, "Projects", "CRM");
     assert.deepEqual(visible(), ["Item 1"]);
@@ -691,6 +696,7 @@ test("Время под кнопками в обоих видах и в поис
     const search = view.contentEl.all().find((e) => e.type === "search");
     search.value = "Сверка";
     search.oninput();
+    await new Promise((done) => setTimeout(done, 230));
     check();
   }
 });
@@ -1845,4 +1851,233 @@ test("Entry shortcuts follow desktop and mobile preferences across layouts and p
     platform.isMacOS = false;
     leaves.length = 0;
   }
+});
+
+test("Editing keeps shortcuts already saved in the text and applies new ones", async () => {
+  files.clear();
+  saved = undefined;
+  leaves.length = 0;
+  const day = "2026-12-20";
+  const path = "DayBrief/2026/12/2026-12-20.md";
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  vault.create(
+    path,
+    "- 10:00 · Blocker [urgent] – ? Fix login #api <!-- wl:a1 report -->\n",
+  );
+  await p.refresh();
+  const before = files.get(path).data;
+  p.quick("", p.rows[0]);
+  await dialog.btn("Save").onclick();
+  assert.equal(files.get(path).data, before);
+
+  p.quick("", p.rows[0]);
+  const input = dialog.all().find((e) => e.tag === "textarea");
+  const kind = dialog.all().find((e) => e.tag === "select");
+  kind.selectedIndex = 0;
+  await kind.onchange();
+  assert.equal(input.value, "? Fix login #api");
+  input.value += " #later";
+  await dialog.btn("Save").onclick();
+  assert.equal(p.rows[0].day, day);
+  assert.equal(p.rows[0].t, "? Fix login #api");
+  assert.equal(p.rows[0].p, "later");
+  assert.equal(p.rows[0].k, 0);
+});
+
+test("A day accepts entries after its last one is deleted or a legacy close, foreign notes stay protected", async () => {
+  files.clear();
+  saved = undefined;
+  const day = "2026-12-20";
+  const path = "DayBrief/2026/12/2026-12-20.md";
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  const own = "# " + day + "\n\nMy text\n\n";
+  vault.create(path, own + "- 10:00 · Done – A <!-- wl:a1 report -->\n");
+  await p.refresh();
+  await p.change(p.rows[0]);
+  assert(files.get(path).data.startsWith(own));
+  await p.patch(day, (md) => md + "added");
+  assert.match(files.get(path).data, /added$/);
+
+  files.get(path).data = "# " + day + "\n\n<!-- worklog:closed -->\n";
+  await p.patch(day, (md) => md + "added");
+  assert.match(files.get(path).data, /added$/);
+
+  files.get(path).data = own;
+  await assert.rejects(async () => p.patch(day, (md) => md + "added"));
+  assert.equal(files.get(path).data, own);
+});
+
+test("Typed dates wait for Enter or blur, picked dates apply at once", async () => {
+  files.clear();
+  saved = undefined;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  const view = p.factory({ app: p.app, getRoot: () => workspace.rootSplit });
+  await view.onOpen();
+  const visited = [];
+  const navigate = view.navigate.bind(view);
+  view.navigate = (day, summary) => {
+    visited.push(day);
+    navigate(day, summary);
+  };
+  const find = () => view.contentEl.all().find((e) => e.type === "date");
+  let d = find();
+  for (const value of ["0002-11-15", "0020-11-15", "2025-11-15"]) {
+    d.listenerkeydown({ key: "2" });
+    d.value = value;
+    d.listenerchange();
+  }
+  assert.deepEqual(visited, []);
+  d.listenerkeydown({ key: "Enter", preventDefault() {} });
+  assert.deepEqual(visited, ["2025-11-15"]);
+  d = find();
+  d.value = "2025-11-20";
+  d.listenerchange();
+  assert.deepEqual(visited, ["2025-11-15", "2025-11-20"]);
+  d = find();
+  d.listenerkeydown({ key: "1" });
+  d.value = "2025-11-21";
+  d.listenerblur();
+  await new Promise((done) => setTimeout(done, 230));
+  assert.equal(visited.at(-1), "2025-11-21");
+});
+
+test("Search waits for a pause and draws matches in batches", async () => {
+  files.clear();
+  saved = undefined;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  vault.create(
+    "DayBrief/2026/12/2026-12-20.md",
+    Array.from(
+      { length: 250 },
+      (_, i) => `- 10:00 · Done – Task ${i} <!-- wl:id-${i} report -->\n`,
+    ).join(""),
+  );
+  await p.refresh();
+  const view = p.factory({ app: p.app, getRoot: () => workspace.rootSplit });
+  await view.onOpen();
+  view.navigate("2026-12-19", false);
+  const items = () =>
+    view.contentEl.all().filter((e) => e.cls?.includes("wl-item") && !e.removed)
+      .length;
+  const more = () =>
+    view.contentEl.all().find((e) => e.cls === "db-more" && !e.removed);
+  const search = view.contentEl.all().find((e) => e.type === "search");
+  search.value = "task";
+  search.oninput();
+  assert.equal(items(), 0);
+  await new Promise((done) => setTimeout(done, 230));
+  assert.equal(items(), 100);
+  assert.equal(more().textContent, "Show more · 150");
+  await more().onclick();
+  assert.equal(items(), 200);
+  view.update();
+  assert.equal(items(), 200);
+  await more().onclick();
+  assert.equal(items(), 250);
+  assert.equal(more(), undefined);
+
+  // A link to an entry beyond the first batch still reaches it.
+  view.jump("2026-12-20", "id-200");
+  assert.equal(items(), 201);
+  assert(view.contentEl.all().some((e) => e.scrolled === "center"));
+});
+
+test("A failed refresh after saving does not invite a duplicate entry", async () => {
+  files.clear();
+  saved = undefined;
+  leaves.length = 0;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  await p.refresh();
+  p.quick("Once");
+  const original = vault.cachedRead;
+  vault.cachedRead = () => {
+    throw new Error("read failed");
+  };
+  try {
+    await dialog.btn("Log ↵").onclick();
+  } finally {
+    vault.cachedRead = original;
+  }
+  assert.equal(errors.pop()[1].message, "read failed");
+  assert.equal(dialog, null);
+  assert.equal([...files.values()][0].data.match(/Once/g).length, 1);
+  await p.refresh();
+  assert.equal(p.rows.length, 1);
+});
+
+test("A selected quote stays a quote, including after draft recovery", async () => {
+  files.clear();
+  saved = undefined;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  await p.refresh();
+  p.quick("> quoted\n> twice");
+  p.onunload();
+  const copy = new moduleMock.exports.default();
+  copy.app = p.app;
+  await copy.onload();
+  await copy.refresh();
+  copy.quick();
+  assert.equal(dialog.querySelector(".wl-entry").value, "> quoted\n> twice");
+  await dialog.btn("Log ↵").onclick();
+  assert.equal(copy.rows[0].t, "> quoted\n> twice");
+  assert.equal(copy.rows[0].k, 0);
+
+  copy.quick("> quoted");
+  const input = dialog.querySelector(".wl-entry");
+  input.value = "";
+  input.oninput();
+  input.value = "> typed";
+  input.oninput();
+  await dialog.btn("Log ↵").onclick();
+  const typed = copy.rows.find((x) => x.t === "typed");
+  assert.equal(typed.k, 2);
+});
+
+test("Settings changed on another device apply without a restart", async () => {
+  files.clear();
+  saved = undefined;
+  leaves.length = 0;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  await p.refresh();
+  const view = p.factory({ app: p.app, getRoot: () => workspace.rootSplit });
+  leaves.push({ view });
+  await view.onOpen();
+  view.captureInput.value = "Keep typing";
+  vault.create(
+    "Other/2026/12/2026-12-20.md",
+    "- 10:00 · Done – Remote <!-- wl:r1 report -->\n",
+  );
+  const settings = p.settings;
+  saved = { ...settings, root: "Other", project: "Remote project" };
+  await p.onExternalSettingsChange();
+  assert.equal(p.settings, settings);
+  assert.equal(p.rows[0].t, "Remote");
+  assert.equal(p.journalPath("2026-12-21"), "Other/2026/12/2026-12-21.md");
+  assert.equal(view.captureInput.value, "Keep typing");
+  await p.tab.setControlValue("hints", false);
+  assert.equal(saved.root, "Other");
+  assert.equal(saved.project, "Remote project");
+
+  saved = { ...saved, root: "../bad" };
+  await p.onExternalSettingsChange();
+  assert.match(errors.pop()[1].message, /folder path/);
+  assert.equal(p.settings.root, "Other");
+  saved = null;
+  await p.onExternalSettingsChange();
+  assert.equal(p.settings.root, "Other");
+  leaves.length = 0;
 });
