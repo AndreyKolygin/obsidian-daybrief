@@ -156,7 +156,7 @@ function multiFilter<T>(
     host,
     title,
     () => {
-      const m = modal(app, title);
+      const m = modal(app, title, "db-filter-modal");
       const list = m.contentEl.createDiv({ cls: "db-filter-options" });
       const checks = options().map((value) => {
         const option = list.createEl("label");
@@ -292,11 +292,12 @@ function noteText(
     else box.createSpan({ text: part.text });
   }
 }
-function modal(app: App, title: string) {
+function modal(app: App, title: string, size = "") {
   const m = new Modal(app);
   m.setTitle(title);
   m.contentEl.addClass("wl");
   m.modalEl.addClass("wl-modal");
+  if (size) m.modalEl.addClass(size);
   return m;
 }
 export default class DayBrief extends Plugin {
@@ -326,7 +327,7 @@ export default class DayBrief extends Plugin {
   drafts!: Drafts;
   openDrafts() {
     this.drafts.flushAll();
-    const m = modal(this.app, "Drafts");
+    const m = modal(this.app, "Drafts", "db-drafts-modal");
     const list = m.contentEl.createDiv({ cls: "db-draft-list" });
     const draw = () => {
       const rows = this.drafts.list();
@@ -455,7 +456,11 @@ export default class DayBrief extends Plugin {
               } else this.openEntry(restored, field);
             };
             if (!current || (!isReport && kind === "edit" && !original)) {
-              const confirm = modal(this.app, "Restore as a copy?");
+              const confirm = modal(
+                this.app,
+                "Restore as a copy?",
+                "db-ask-modal",
+              );
               confirm.contentEl.createDiv({
                 text: "The original folder or entry is unavailable in the current journal. Open a copy here? Nothing is written to the journal until you save.",
               });
@@ -475,7 +480,7 @@ export default class DayBrief extends Plugin {
           "mod-cta",
         );
         button(actions, "Delete", () => {
-          const confirm = modal(this.app, "Delete draft?");
+          const confirm = modal(this.app, "Delete draft?", "db-ask-modal");
           confirm.contentEl.createDiv({
             text: "Discard this draft and its open edits? Saved entries and reports will stay unchanged.",
           });
@@ -504,7 +509,7 @@ export default class DayBrief extends Plugin {
   }
 
   clearDrafts() {
-    const m = modal(this.app, "Clear all local drafts?");
+    const m = modal(this.app, "Clear all local drafts?", "db-ask-modal");
     m.contentEl.createDiv({
       text: "This deletes saved drafts for this vault on this device. Open editors keep their current text.",
     });
@@ -1361,17 +1366,12 @@ export default class DayBrief extends Plugin {
         }
       },
       "mod-cta wl-push",
-      compact ? "corner-down-left" : "",
+      x ? "" : "send",
     );
-    if (compact) save.addClass("wl-submit");
+    if (!x) save.addClass("wl-submit");
     const updateKeys = () => {
       const { hint, quick } = entryKeys(prefs);
-      if (!x) {
-        const label = quick ? "Log ↵" : "Log";
-        save.setAttribute("aria-label", label);
-        if (compact) setIcon(save, quick ? "corner-down-left" : "send");
-        else save.setText(label);
-      }
+      if (!x) save.setAttribute("aria-label", quick ? "Log ↵" : "Log");
       input.title = hint;
       save.title = hint;
       root.querySelector<HTMLElement>(".wl-hint")?.setText(entryTips + hint);
@@ -1929,7 +1929,7 @@ class Journal extends ItemView {
       return;
     }
     if (this.draft && this.draft.value !== this.generated && !this.canLeave()) {
-      const m = modal(this.app, "Unsaved report changes");
+      const m = modal(this.app, "Unsaved report changes", "db-ask-modal");
       m.contentEl.createDiv({
         text: "Close this dialog to save your report as Markdown before leaving.",
       });
@@ -2408,7 +2408,7 @@ class Journal extends ItemView {
             actions,
             "Delete",
             () => {
-              const m = modal(this.app, "Delete entry?");
+              const m = modal(this.app, "Delete entry?", "db-ask-modal");
               noteText(
                 m.contentEl,
                 x.t,
@@ -2530,7 +2530,11 @@ class Journal extends ItemView {
     };
     button(bar, "Regenerate", () => {
       if (this.draft && this.draft.value !== this.generated) {
-        const confirm = modal(this.app, "Discard your changes to the report?");
+        const confirm = modal(
+          this.app,
+          "Discard your changes to the report?",
+          "db-ask-modal",
+        );
         button(
           row(confirm.contentEl),
           "Regenerate from journal",

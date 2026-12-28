@@ -21,6 +21,15 @@
 .modal.wl-modal {
   width: min(680px, 95vw);
 }
+.modal.wl-modal.db-drafts-modal {
+  width: min(520px, 95vw);
+}
+.modal.wl-modal.db-ask-modal {
+  width: min(420px, 95vw);
+}
+.modal.wl-modal.db-filter-modal {
+  width: min(360px, 95vw);
+}
 
 .wl .wl-row {
   display: flex;
@@ -913,7 +922,8 @@
   --hr-color: var(--text-muted);
   border-color: var(--hr-color);
 }
-@container (max-width:680px) {
+/* 735px of content = a 767px wide pane minus its 16px side paddings. */
+@container (max-width:735px) {
   .db-center .wl-top .db-week-nav {
     order: 3;
     width: 100%;
@@ -935,7 +945,7 @@
     flex: 1;
   }
 }
-@container (max-width:510px) {
+@container (max-width:735px) {
   .wl-main .wl-list .wl-item {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 5px 6px;
@@ -976,9 +986,6 @@
   .db-center .wl-controls select {
     flex: 1;
   }
-  .db-center .wl-controls input.wl-project {
-    flex: 1 0 43%;
-  }
   .db-center .wl-week button {
     height: 51px;
     display: flex;
@@ -990,6 +997,11 @@
   }
   .db-center .wl-top h2 {
     font-size: 14px;
+  }
+}
+@container (max-width:510px) {
+  .db-center .wl-controls input.wl-project {
+    flex: 1 0 43%;
   }
 }
 .db-center .db-actions input[type="search"] {
@@ -1275,7 +1287,7 @@ body .wl.wl-main .wl-row[hidden],
   font-size: 16px;
   min-height: calc(4.35em + 12px);
 }
-@container (max-width: 580px) {
+@container (max-width: 735px) {
   .db-center .wl-capture textarea.wl-entry {
     min-height: calc(4.35em + 12px);
   }
@@ -1936,6 +1948,11 @@ body .wl.wl-main .wl-row[hidden],
   font-variant-numeric: tabular-nums;
   --icon-size: 15px;
 }
+.wl .db-entry-actions button.wl-submit {
+  width: 44px;
+  padding: 0;
+  --icon-size: 18px;
+}
 .wl .db-entry-actions .db-time-button span:empty,
 .wl .db-time-panel[hidden],
 .wl .wl-capture .db-drafts[data-empty="true"],
@@ -1985,6 +2002,7 @@ body .wl.wl-main .wl-row[hidden],
   }
 }
 .is-mobile .wl .db-entry-actions button.db-time-button,
+.is-mobile .wl .db-entry-actions button.wl-submit,
 .is-mobile .wl .db-time-panel button,
 .is-mobile .wl .db-time-panel input[type="time"] {
   min-height: 36px;
@@ -2039,6 +2057,25 @@ body .wl.wl-main .wl-row[hidden],
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-ui-small);
+}
+.db-center .db-filters button.db-multi-filter {
+  height: 28px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.is-mobile .db-center .db-actions .db-filters :is(select, button) {
+  height: 36px;
+}
+@container (max-width: 735px) {
+  .db-center .db-filters button.db-multi-filter {
+    flex: 1;
+    max-width: none;
+  }
+}
+@container (max-width: 370px) {
+  .db-center .db-filters button.db-multi-filter {
+    min-width: 95px;
+  }
 }
 .wl .db-filters button.db-multi-filter[data-active="true"] {
   color: var(--text-accent);

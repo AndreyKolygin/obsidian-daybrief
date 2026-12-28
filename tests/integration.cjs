@@ -74,7 +74,11 @@ class MockElement {
     return this.all().find((c) => c.cls === s.slice(1));
   }
   btn(t) {
-    return this.all().find((c) => c.tag === "button" && c.textContent === t);
+    return this.all().find(
+      (c) =>
+        c.tag === "button" &&
+        (c.icon ? c.attr?.["aria-label"] : c.textContent) === t,
+    );
   }
 }
 class Modal {
@@ -1807,6 +1811,8 @@ test("Entry shortcuts follow desktop and mobile preferences across layouts and p
         const save = v.contentEl
           .all()
           .find((e) => e.attr?.["aria-label"] === "Log ↵");
+        assert.equal(save.icon, "send");
+        assert(!save.textContent);
         check(input, save, {}, true);
         check(input, save, { shiftKey: true }, false);
         check(input, save, { isComposing: true }, false);
@@ -1815,6 +1821,7 @@ test("Entry shortcuts follow desktop and mobile preferences across layouts and p
         await p.tab.setControlValue("desktopEnter", "multiline");
         assert.equal(v.captureInput.value, "Черновик Draft");
         assert(input.title.includes(label));
+        assert.equal(save.icon, "send");
         assert(
           v.contentEl
             .querySelector(".wl-hint")
@@ -1840,6 +1847,8 @@ test("Entry shortcuts follow desktop and mobile preferences across layouts and p
     p.quick("Текст");
     const input = dialog.all().find((e) => e.tag === "textarea");
     const save = dialog.btn("Log");
+    assert.equal(save.icon, "send");
+    assert(!save.textContent);
     assert(input.title.includes("⌘ Return"));
     check(input, save, {}, false);
     check(input, save, { shiftKey: true }, false);
