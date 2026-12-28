@@ -27,7 +27,19 @@ By default, Enter saves and Shift+Enter adds a line. On macOS these keys are Ret
 
 For a compact view, go to **Settings → DayBrief → Journal → Open journal in** and choose **Left sidebar** or **Right sidebar**.
 
-The status and Work or Personal label sit together. The project name appears below the text so long names can wrap. In the sidebar, the labels move above the text to leave more room for your notes.
+### Read the day
+
+Each day has up to three blocks. Search results stay in one list.
+
+- **Needs attention** shows open blockers, the most often moved first.
+- **Timeline** shows entries with a time, from morning to evening.
+- **No time** shows carried entries: in progress, planned, other types, then done. More than five carried entries fold under **Show N more**. Entries marked `--:--` come last.
+
+Status, project, Work or Personal label and moves sit below the text. A hollow dot marks an entry that has moved to another date.
+
+Select the status to choose another one. Select the dot of a planned, in-progress or blocked entry to mark it done. The entry moves to its block and keeps its time. **Undo** stays on screen for six seconds.
+
+Links appear as short labels, such as an issue number or the site name. Hover over a link to see the full address. The Markdown file keeps the address as written, and DayBrief does not contact the site. To choose a label yourself, write `[Label](address)`.
 
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
@@ -39,7 +51,7 @@ Under **Settings → DayBrief → New entries**, choose separate desktop and mob
 
 ## Set an entry time
 
-DayBrief uses the local time when you save an entry for today. For other dates, the default is `--:--`. These entries appear in creation order at the bottom of the day, with a slightly stronger tint than the alternating rows above. Carried entries keep their date link and show no time until you set one.
+DayBrief uses the local time when you save an entry for today. For other dates, the default is `--:--`. These entries appear at the end of the **No time** block. Open blockers without a time stay under **Needs attention**. Carried entries keep their move history and show no time until you set one.
 
 Select the clock when adding or editing an entry. Enter a time, select **Now** to use the current local time, or select **Clear** to remove it. The date stays the same. Drafts remember your choice.
 
@@ -79,7 +91,7 @@ Under **Settings → DayBrief → End of day → Days to skip**, select the week
 2. Check **Done** for completed entries. Open **Report** to edit, copy or save a daily summary.
 3. Select **End day** to carry the selected tasks forward. Original entries stay in the journal with links between dates. Saving the report is a separate action.
 
-A die beside the date links shows the number of moves. After six moves, it turns red and shows six dots followed by a plus sign. Hover over it for the exact count. Moving a task across several days counts as one move.
+The number of moves appears below the entry and turns red from the third move. Select it to see the dates and open the entry on any of them. Moving a task across several days counts as one move.
 
 ![End workday with three selected tasks, status labels and a destination date](docs/screenshots/close-en.jpg)
 

@@ -43,6 +43,56 @@ export function journalOrder(x: Row, y: Row) {
     y.time.localeCompare(x.time)
   );
 }
+// Each move links two dates, even when rescheduling backwards.
+export type Moves = Map<string, Map<string, string>>;
+export function moveChains(rows: Row[]): Moves {
+  const moves: Moves = new Map();
+  for (const x of rows) {
+    if (!x.from) continue;
+    let chain = moves.get(x.id);
+    if (!chain) {
+      chain = new Map();
+      moves.set(x.id, chain);
+    }
+    chain.set(x.from, x.day);
+  }
+  return moves;
+}
+// The dates of one entry in the order it was moved through them.
+export function moveDays(chain: Map<string, string>) {
+  const targets = new Set(chain.values());
+  const days: string[] = [];
+  let day: string | undefined =
+    [...chain.keys()].find((d) => !targets.has(d)) ?? [...chain.keys()][0];
+  while (day && !days.includes(day)) {
+    days.push(day);
+    day = chain.get(day);
+  }
+  return days;
+}
+// One day as three blocks: open blockers, the timeline and entries without a
+// time. Blockers that moved on are history, so they do not ask for attention.
+const urgency = [3, 1, 0, 2, 2, 2];
+export function dayBlocks(rows: Row[], moves: Moves) {
+  const attention: Row[] = [],
+    timeline: Row[] = [],
+    untimed: Row[] = [];
+  const count = (x: Row) => moves.get(x.id)?.size ?? 0;
+  for (const x of rows) {
+    const time = visibleTime(x);
+    if (x.k === 3 && !moves.get(x.id)?.has(x.day)) attention.push(x);
+    else (time && time !== noTime ? timeline : untimed).push(x);
+  }
+  attention.sort((x, y) => count(y) - count(x));
+  timeline.sort((x, y) => x.time.localeCompare(y.time));
+  untimed.sort(
+    (x, y) =>
+      Number(!x.from) - Number(!y.from) ||
+      urgency[x.k] - urgency[y.k] ||
+      count(y) - count(x),
+  );
+  return { attention, timeline, untimed };
+}
 export const date = (s: string) => new Date(s + "T12:00:00");
 export function plus(s: string, n: number) {
   const d = date(s);
@@ -278,6 +328,61 @@ export function linkParts(text: string): Fragment[] {
   }
   if (pos < text.length) parts.push({ text: text.slice(pos) });
   return parts;
+}
+// Bare addresses get a short label made from the address itself. Nothing is
+// requested from the site.
+const googleApps: Record<string, [string, string]> = {
+  spreadsheets: ["Google Sheets", "table-2"],
+  document: ["Google Docs", "file-text"],
+  presentation: ["Google Slides", "presentation"],
+  forms: ["Google Forms", "clipboard-list"],
+};
+export function linkLabel(href: string): { text: string; icon: string } {
+  const icon = "link";
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return { text: href, icon };
+  }
+  const host = url.hostname.replace(/^www\./, "");
+  const path = url.pathname.split("/").filter(Boolean);
+  if (host === "docs.google.com" && Object.hasOwn(googleApps, path[0] ?? "")) {
+    const [text, icon] = googleApps[path[0]];
+    return { text, icon };
+  }
+  if (host === "meet.google.com") return { text: "Google Meet", icon: "video" };
+  if (host === "drive.google.com")
+    return { text: "Google Drive", icon: "folder" };
+  const issue = url.pathname.match(
+    /\/(?:issues?|browse)\/([a-z0-9_]*[a-z][a-z0-9_]*-\d+)(?:\/|$)/i,
+  );
+  if (issue) return { text: issue[1].toUpperCase(), icon };
+  const names = host.split(".");
+  let site = host;
+  if (/^[\d.]+$|:/.test(host) || names.length === 1) site = url.host;
+  else if (/^(?:lan|local|internal|corp|home|intranet)$/.test(names.at(-1)!))
+    site = names[0];
+  else {
+    site = names.at(-2)!;
+    // co.uk, com.au and similar
+    if (names.length > 2 && /^(?:co|com|org|net|gov|ac|edu)$/.test(site))
+      site = names.at(-3)!;
+  }
+  let tail = path.slice(-2).join("/");
+  try {
+    tail = decodeURIComponent(tail);
+  } catch {
+    // Keep the address as written.
+  }
+  if (tail.length > 32) tail = tail.slice(0, 31) + "…";
+  return { text: tail ? site + " · " + tail : site, icon };
+}
+// [[Folder/Note#Part]] without its own label shows only "Note > Part".
+export function wikiLabel(text: string, target: string) {
+  const [path, ...parts] = target.split("#");
+  if (text !== target && text !== [path, ...parts].join(" > ")) return text;
+  return [path.split("/").pop(), ...parts].filter(Boolean).join(" > ") || text;
 }
 // A manual transfer can point backwards in calendar time. Follow the history
 // from its last entry, even if an intermediate day lies outside the report.

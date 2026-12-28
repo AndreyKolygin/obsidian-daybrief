@@ -340,3 +340,60 @@ test("Carried tasks distinguish explicit midnight from the legacy empty time", (
     "",
   );
 });
+
+test("Bare addresses get short labels without contacting the site", () => {
+  const { linkLabel, wikiLabel } = require("../core");
+  for (const [href, text] of [
+    ["https://tracker.example.lan/issue/2ABC-12/", "2ABC-12"],
+    ["https://tracker.example.lan/projects/2ABC/issues/2ABC-34", "2ABC-34"],
+    ["https://jira.example.com/browse/ab-12?x=1", "AB-12"],
+    ["https://docs.google.com/spreadsheets/d/abc/edit#gid=0", "Google Sheets"],
+    ["https://docs.google.com/constructor/a", "google · constructor/a"],
+    ["https://meet.google.com/abc-defg-hij", "Google Meet"],
+    ["https://chat.example.team/message/123/45", "example · 123/45"],
+    ["https://polls.example.lan/surveys/7", "polls · surveys/7"],
+    ["https://www.bbc.co.uk/", "bbc"],
+    ["http://localhost:3000/a", "localhost:3000 · a"],
+    ["http://10.0.0.1:81/", "10.0.0.1:81"],
+    ["https://example.org/%D0%B0%", "example · %D0%B0%"],
+    [
+      "https://example.org/" + "a".repeat(80),
+      "example · " + "a".repeat(31) + "…",
+    ],
+  ])
+    assert.equal(linkLabel(href).text, text);
+  const note = "DayBrief/2026/2026-12-16";
+  assert.equal(wikiLabel(note, note), "2026-12-16");
+  assert.equal(
+    wikiLabel(note + " > Plan", note + "#Plan"),
+    "2026-12-16 > Plan",
+  );
+  assert.equal(wikiLabel("My label", note), "My label");
+  assert.equal(wikiLabel("#Plan", "#Plan"), "Plan");
+});
+
+test("Move history follows the chain, including moves back in time", () => {
+  const { moveChains, moveDays, dayBlocks } = require("../core");
+  const c = "2027-01-05";
+  const rows = [
+    { ...item, day: c, from: a },
+    { ...item, day: b, from: c },
+    { ...item, day: a, k: 3 },
+  ];
+  const moves = moveChains(rows);
+  const chain = moves.get(item.id);
+  assert.ok(chain);
+  assert.deepEqual(moveDays(chain), [a, c, b]);
+  assert.deepEqual(
+    moveDays(
+      new Map([
+        [a, b],
+        [b, a],
+      ]),
+    ),
+    [a, b],
+  );
+  // A blocker that moved on no longer asks for attention on its old day.
+  assert.equal(dayBlocks([rows[2]], moves).attention.length, 0);
+  assert.equal(dayBlocks([rows[2]], new Map()).attention.length, 1);
+});

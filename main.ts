@@ -16,6 +16,7 @@ import {
 import {
   App,
   ItemView,
+  Menu,
   Modal,
   Notice,
   Platform,
@@ -34,6 +35,11 @@ import {
   entryTime,
   visibleTime,
   journalOrder,
+  dayBlocks,
+  moveChains,
+  moveDays,
+  linkLabel,
+  wikiLabel,
   noTime,
   date,
   plus,
@@ -58,6 +64,7 @@ import {
 
 const VIEW = "daybrief-journal";
 const pageSize = 100;
+const carriedLimit = 5;
 const daily = /(?:^|\/)(\d{4})\/(\d{2})\/(\d{4}-\d{2}-\d{2})\.md$/;
 const entryTips =
   "+ plan   ·   > in progress   ·   ! blocker   ·   @ meeting   ·   ? note   ·   #project   ·   [[ link   ·   ";
@@ -66,6 +73,12 @@ const pretty = (s: string) =>
     day: "numeric",
     month: "long",
     year: "numeric",
+  });
+const shortDay = (s: string, near: string) =>
+  date(s).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(s.slice(0, 4) !== near.slice(0, 4) && { year: "numeric" }),
   });
 const fail = (e: unknown) => {
   console.error("DayBrief", e);
@@ -103,6 +116,15 @@ function button(
     }
   };
   return b;
+}
+// The app's own menu instead of a native one, so titles can carry a color.
+function showMenu(b: HTMLElement, build: (menu: Menu) => void) {
+  const menu = new Menu().setUseNativeMenu(false);
+  build(menu);
+  b.setAttribute("aria-expanded", "true");
+  menu.onHide(() => b.setAttribute("aria-expanded", "false"));
+  const at = b.getBoundingClientRect();
+  menu.showAtPosition({ x: at.left, y: at.bottom + 4 }, b.ownerDocument);
 }
 function shortcuts(host: Box, controls: Box, cls: string, hintText: string) {
   const hint = host.createDiv({ cls: "wl-hint", text: entryTips + hintText });
@@ -237,6 +259,26 @@ function projects(rows: Row[]) {
     a.localeCompare(b, "en"),
   );
 }
+function linkChip(a: HTMLElement, icon: string, text?: string) {
+  if (text) a.textContent = text;
+  a.addClass("db-link");
+  setIcon(a.createSpan({ cls: "db-link-icon", prepend: true }), icon);
+}
+function renderedChips(box: HTMLElement) {
+  for (const a of box.querySelectorAll<HTMLAnchorElement>("a")) {
+    const text = a.textContent ?? "";
+    const target = a.getAttribute("data-href");
+    if (target && a.classList.contains("internal-link")) {
+      const label = wikiLabel(text, target);
+      a.title = target;
+      linkChip(a, "file", label === text ? undefined : label);
+    } else if (/^https?:/i.test(a.href)) {
+      const { text: label, icon } = linkLabel(a.href);
+      a.title = a.href;
+      linkChip(a, icon, /^https?:\/\//i.test(text) ? label : undefined);
+    }
+  }
+}
 function noteText(
   el: Box,
   text: string,
@@ -259,7 +301,7 @@ function noteText(
       source,
       plugin.settings.compactLists,
       tasks,
-    );
+    ).then(() => renderedChips(box));
     return;
   }
   if (parts.length === 1 && !parts[0].href && !parts[0].wiki) {
@@ -270,18 +312,18 @@ function noteText(
     if (part.wiki) {
       const target = part.wiki;
       const link = box.createEl("a", {
-        text: part.text,
         cls: "db-wiki",
         attr: { title: target, href: "#", "data-href": target },
       });
+      linkChip(link, "file", wikiLabel(part.text, target));
       link.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
         app.workspace.openLinkText(target, source, "tab").catch(fail);
       };
-    } else if (part.href)
-      box.createEl("a", {
-        text: part.text,
+    } else if (part.href) {
+      const { text, icon } = linkLabel(part.href);
+      const link = box.createEl("a", {
         attr: {
           href: part.href,
           title: part.href,
@@ -289,7 +331,8 @@ function noteText(
           rel: "noopener noreferrer",
         },
       });
-    else box.createSpan({ text: part.text });
+      linkChip(link, icon, /^https?:\/\//i.test(part.text) ? text : part.text);
+    } else box.createSpan({ text: part.text });
   }
 }
 function modal(app: App, title: string, size = "") {
@@ -1804,6 +1847,8 @@ class Journal extends ItemView {
     super(leaf);
     this.range = Number(plugin.settings.range);
   }
+  // The entry whose status is being saved, to highlight it in its new block.
+  private changed?: { id: string; day: string };
   private side = false;
   private calendarOpen = false;
   private badge?: HTMLElement;
@@ -1901,6 +1946,30 @@ class Journal extends ItemView {
   }
   private canLeave() {
     return !!this.plugin.drafts.get(this.captureInput ?? this.draft)?.flush();
+  }
+  private async setKind(x: Row, k: number, undo = false) {
+    if (x.k === k) return;
+    const { id, day, k: old } = x;
+    this.changed = { id, day };
+    try {
+      await this.plugin.change(x, { ...x, k });
+    } finally {
+      this.changed = undefined;
+    }
+    if (undo) return;
+    const notice = new Notice(types[old] + " → " + types[k], 6000);
+    button(
+      notice.messageEl,
+      "Undo",
+      async () => {
+        notice.hide();
+        const now = this.plugin.rows.find((r) => r.id === id && r.day === day);
+        if (now?.k !== k)
+          throw Error("The entry changed, so its status was left as is.");
+        await this.setKind(now, old, true);
+      },
+      "db-undo",
+    );
   }
   private jump(day: string, id: string) {
     const entry = this.plugin.rows.find((x) => x.day === day && x.id === id);
@@ -2233,6 +2302,7 @@ class Journal extends ItemView {
     };
     let shown = pageSize;
     let listKey = "";
+    let allCarried = false;
     this.refreshList = () => {
       categories.hidden = !this.plugin.settings.showCategories;
       categories.selectedIndex = this.categoryFilter;
@@ -2252,19 +2322,35 @@ class Journal extends ItemView {
         [...this.statuses],
         [...this.selectedProjects],
       ]);
-      if (key !== listKey) shown = pageSize;
+      if (key !== listKey) {
+        shown = pageSize;
+        allCarried = false;
+      }
       listKey = key;
-      const rows = all
-        .filter(
-          (x) =>
-            (q
-              ? (x.t + " " + x.p).toLowerCase().replace(/\s+/g, " ").includes(q)
-              : x.day === this.day) &&
-            (!this.categoryFilter || x.share === (this.categoryFilter === 2)) &&
-            (!this.statuses.size || this.statuses.has(x.k)) &&
-            (!this.selectedProjects.size || this.selectedProjects.has(x.p)),
-        )
-        .sort(journalOrder);
+      const found = all.filter(
+        (x) =>
+          (q
+            ? (x.t + " " + x.p).toLowerCase().replace(/\s+/g, " ").includes(q)
+            : x.day === this.day) &&
+          (!this.categoryFilter || x.share === (this.categoryFilter === 2)) &&
+          (!this.statuses.size || this.statuses.has(x.k)) &&
+          (!this.selectedProjects.size || this.selectedProjects.has(x.p)),
+      );
+      const moves = moveChains(all);
+      const isAt = (x: Row, at?: { id: string; day: string }) =>
+        x.id === at?.id && x.day === at.day;
+      const { attention, timeline, untimed } = dayBlocks(q ? [] : found, moves);
+      const carried = untimed.filter((x) => x.from);
+      const extra = carried.slice(carriedLimit);
+      if (extra.some((x) => isAt(x, this.target) || isAt(x, this.changed)))
+        allCarried = true;
+      const collapsed = new Set(allCarried ? [] : extra);
+      // Search spans all days, so its results stay a plain list.
+      const rows = q
+        ? found.sort(journalOrder)
+        : [...attention, ...timeline, ...untimed].filter(
+            (x) => !collapsed.has(x),
+          );
       count.setText(
         (this.categoryFilter
           ? ["", "Personal", "Work"][this.categoryFilter]
@@ -2272,9 +2358,10 @@ class Journal extends ItemView {
             ? "Matches"
             : "Entries") +
           " · " +
-          rows.length,
+          found.length,
       );
       this.taskViews.clear();
+      const scroll = this.contentEl.scrollTop;
       list.empty();
       if (!rows.length)
         list.createDiv({
@@ -2284,32 +2371,69 @@ class Journal extends ItemView {
               ? "No matches"
               : "Add your first entry for this day",
         });
-      // A move links two dates, even when rescheduling backwards.
-      const moves = new Map<string, Map<string, string>>();
-      for (const x of all) {
-        if (!x.from) continue;
-        let chain = moves.get(x.id);
-        if (!chain) {
-          chain = new Map();
-          moves.set(x.id, chain);
-        }
-        chain.set(x.from, x.day);
-      }
       const targetIndex = rows.findIndex(
-        (x) => x.id === this.target?.id && x.day === this.target.day,
+        (x) => isAt(x, this.target) || isAt(x, this.changed),
       );
       shown = Math.max(shown, targetIndex + 1);
+      const blocks = new Map<Row[], Box>();
+      const hostOf = (x: Row) => {
+        if (q) return list;
+        const block = [attention, timeline, untimed].find((b) =>
+          b.includes(x),
+        )!;
+        let host = blocks.get(block);
+        if (!host) {
+          const [title, cls] =
+            block === attention
+              ? ["Needs attention", "db-attention"]
+              : block === timeline
+                ? ["Timeline", "db-timeline"]
+                : ["No time", "db-no-time"];
+          host = list.createDiv({ cls: "db-block " + cls });
+          const heading = host.createEl("h3", { cls: "db-block-title" });
+          if (block === attention)
+            setIcon(heading.createSpan(), "circle-alert");
+          heading.createSpan({ text: title });
+          heading.createSpan({
+            cls: "db-block-count",
+            text: String(block.length),
+          });
+          blocks.set(block, host);
+        }
+        return host;
+      };
+      const lastCarried = extra.length
+        ? carried[allCarried ? carried.length - 1 : carriedLimit - 1]
+        : undefined;
       const render = (x: Row) => {
-        const untimed = !x.from && x.time === noTime;
-        const item = row(list, untimed ? "wl-item db-untimed" : "wl-item"),
-          chain = moves.get(x.id),
+        const host = hostOf(x);
+        const chain = moves.get(x.id),
           dest = chain?.get(x.day);
-        const labels = item.createDiv({ cls: "db-labels" });
-        const kind = select(labels, types, x.k, "Change status", async (k) => {
-          await this.plugin.change(x, { ...x, k });
+        const time = visibleTime(x);
+        const item = host.createDiv({
+          cls:
+            "wl-item wl-k" +
+            x.k +
+            (dest ? " db-moved" : "") +
+            (time === noTime ? " db-untimed" : ""),
         });
-        kind.className = "wl-status wl-k" + x.k;
-        kind.disabled = !!dest;
+        const showTime = (parent: Box) =>
+          parent.createSpan({
+            cls: "wl-time",
+            text: x.time,
+            attr: { title: time === noTime ? "No time set" : "Entry time" },
+          });
+        const onLine = !q && timeline.includes(x);
+        if (onLine) showTime(item);
+        if (!dest && x.k > 0 && x.k < 4)
+          button(
+            item,
+            "Mark as done",
+            () => this.setKind(x, 0),
+            "db-dot db-tick",
+            "check",
+          );
+        else item.createSpan({ cls: "db-dot" });
         const body = item.createDiv({ cls: "wl-text" });
         const tasks: TaskControls = {
           text: () => x.t,
@@ -2328,114 +2452,148 @@ class Journal extends ItemView {
           this.plugin.journalPath(x.day),
           dest ? undefined : tasks,
         );
-        if (x.p) {
-          const project = body.createDiv({ cls: "db-entry-project" });
-          setIcon(project.createSpan(), "folder");
-          project.createSpan({ text: x.p });
-        }
-        const info = body.createDiv({ cls: "wl-muted db-info" });
-        const from = x.from;
-        const visibility = select(
-          labels,
-          ["Personal", "Work"],
-          Number(x.share),
-          "Change entry category",
-          async (i) => {
-            if ((i === 1) === x.share) return;
-            await this.plugin.change(x, { ...x, share: i === 1 });
-            new Notice(
-              i
-                ? "Work · Included in reports"
-                : "Personal · Excluded from reports",
-              1400,
-            );
-          },
-        );
-        visibility.hidden = !this.plugin.settings.showCategories;
-        info.hidden = !q && !from && !dest;
-        visibility.className =
-          "db-visibility " + (x.share ? "db-work" : "db-private");
-        visibility.setAttribute(
-          "title",
-          x.share
-            ? "Work · Included in reports"
-            : "Personal · Excluded from reports",
-        );
-        if (from) {
-          const back = button(
+        const info = body.createDiv({ cls: "db-info" });
+        if (dest) info.createSpan({ cls: "db-kind", text: types[x.k] });
+        else {
+          const kind = button(
             info,
-            "↪ From " + from,
-            () => this.jump(from, x.id),
-            "db-from",
+            "Change status",
+            () =>
+              showMenu(kind, (menu) =>
+                types.forEach((type, k) =>
+                  menu.addItem((option) => {
+                    const title = createFragment();
+                    title.createSpan({ cls: "db-menu-dot db-menu-k" + k });
+                    title.createSpan({ text: type });
+                    option
+                      .setTitle(title)
+                      .setChecked(x.k === k)
+                      .onClick(() => void this.setKind(x, k).catch(fail));
+                  }),
+                ),
+              ),
+            "db-kind",
           );
-          back.setAttribute("title", "Go to the original entry for " + from);
+          kind.empty();
+          kind.createSpan({ text: types[x.k] });
+          setIcon(kind.createSpan(), "chevron-down");
+          kind.setAttribute("aria-label", "Change status, " + types[x.k]);
+          kind.setAttribute("aria-haspopup", "menu");
+          kind.setAttribute("aria-expanded", "false");
+        }
+        if (x.p) info.createSpan({ cls: "db-entry-project", text: x.p });
+        if (this.plugin.settings.showCategories) {
+          const visibility = select(
+            info,
+            ["Personal", "Work"],
+            Number(x.share),
+            "Change entry category",
+            async (i) => {
+              if ((i === 1) === x.share) return;
+              await this.plugin.change(x, { ...x, share: i === 1 });
+              new Notice(
+                i
+                  ? "Work · Included in reports"
+                  : "Personal · Excluded from reports",
+                1400,
+              );
+            },
+          );
+          visibility.className = "db-visibility";
+          visibility.setAttribute(
+            "title",
+            x.share
+              ? "Work · Included in reports"
+              : "Personal · Excluded from reports",
+          );
+        }
+        if (time && !onLine) showTime(info);
+        if (chain && (x.from || dest)) {
+          const days = moveDays(chain);
+          const history = body.createDiv({ cls: "db-history" });
+          history.hidden = true;
+          history.id = "db-history-" + crypto.randomUUID();
+          const label = chain.size === 1 ? "1 move" : chain.size + " moves";
+          const toggle = button(
+            info,
+            label,
+            () => {
+              history.hidden = !history.hidden;
+              toggle.setAttribute("aria-expanded", String(!history.hidden));
+            },
+            "db-move-count" + (chain.size > 2 ? " db-many" : ""),
+          );
+          toggle.empty();
+          setIcon(toggle.createSpan(), "redo-2");
+          toggle.createSpan({ text: label });
+          toggle.setAttribute("title", "Show move history");
+          toggle.setAttribute("aria-expanded", "false");
+          toggle.setAttribute("aria-controls", history.id);
+          days.forEach((day, i) => {
+            if (i) history.createSpan({ text: "→" });
+            const text = shortDay(day, x.day);
+            if (day === x.day)
+              history.createSpan({ cls: "db-history-now", text });
+            else
+              button(
+                history,
+                text,
+                () => this.jump(day, x.id),
+                "db-history-day",
+              ).setAttribute("title", "Go to the entry for " + day);
+          });
         }
         if (dest)
-          button(info, "→ " + dest, () => this.jump(dest, x.id), "db-next");
-        if (chain && (from || dest)) {
-          const count = chain.size;
-          const label = count === 1 ? "1 move" : count + " moves";
-          const die = info.createSpan({
-            cls: "db-move-count",
-            attr: { role: "img", title: label, "aria-label": label },
-          });
-          setIcon(die, "dice-" + Math.min(count, 6));
-          if (count > 6) {
-            die.setAttribute("data-overflow", "true");
-            die.createSpan({ text: "+" });
-          }
-        }
+          button(
+            info,
+            "→ " + shortDay(dest, x.day),
+            () => this.jump(dest, x.id),
+            "db-next",
+          ).setAttribute("title", "Go to the entry for " + dest);
         if (q)
           button(info, x.day, () => this.navigate(x.day, false), "db-daylink");
-        const tools = item.createDiv({ cls: "db-tools" });
-        const actions = tools.createDiv({ cls: "db-edit" });
         if (!dest) {
-          button(
-            actions,
-            "Edit",
-            () => this.plugin.quick("", x),
-            "wl-icon",
-            "pencil",
+          const actions: [string, string, () => void][] = [
+            ["Edit", "pencil", () => this.plugin.quick("", x)],
+            [
+              "Move to another date",
+              "calendar-clock",
+              () => this.plugin.chooseMove(x),
+            ],
+            ["Delete", "trash-2", () => this.askDelete(x)],
+          ];
+          const tools = item.createDiv({ cls: "db-tools" });
+          for (const [label, icon, run] of actions)
+            button(tools, label, run, "wl-icon", icon);
+          const more = button(
+            tools,
+            "Actions",
+            () =>
+              showMenu(more, (menu) => {
+                for (const [label, icon, run] of actions)
+                  menu.addItem((option) =>
+                    option
+                      .setTitle(label)
+                      .setIcon(icon)
+                      .setWarning(label === "Delete")
+                      .onClick(run),
+                  );
+              }),
+            "wl-icon db-more-actions",
+            "ellipsis",
           );
-          button(
-            actions,
-            "Move to another date",
-            () => this.plugin.chooseMove(x),
-            "wl-icon",
-            "calendar-clock",
-          );
-          button(
-            actions,
-            "Delete",
-            () => {
-              const m = modal(this.app, "Delete entry?", "db-ask-modal");
-              noteText(
-                m.contentEl,
-                x.t,
-                this.plugin,
-                this.plugin.journalPath(x.day),
-              );
-              button(
-                row(m.contentEl),
-                "Delete",
-                async () => {
-                  await this.plugin.change(x);
-                  m.close();
-                },
-                "mod-warning",
-              );
-              m.open();
-            },
-            "wl-icon",
-            "trash-2",
-          );
+          more.setAttribute("aria-haspopup", "menu");
         }
-        if (visibleTime(x))
-          tools.createSpan({
-            cls: "wl-time",
-            text: x.time,
-            attr: { title: untimed ? "No time set" : "Entry time" },
-          });
+        if (x === lastCarried)
+          button(
+            host,
+            allCarried ? "Show less" : "Show " + extra.length + " more",
+            () => {
+              allCarried = !allCarried;
+              this.refreshList?.();
+            },
+            "db-carried-more",
+          );
         return item;
       };
       const items = rows.slice(0, shown).map(render);
@@ -2455,11 +2613,13 @@ class Journal extends ItemView {
         );
       };
       showMore();
+      this.contentEl.scrollTop = scroll;
       const targetItem = items[targetIndex];
+      const jumped = !!this.target;
       this.target = undefined;
-      if (targetItem) {
+      targetItem?.addClass("db-target");
+      if (targetItem && jumped) {
         targetItem.tabIndex = -1;
-        targetItem.addClass("db-target");
         targetItem.focus({ preventScroll: true });
         targetItem.scrollIntoView({
           block: "center",
@@ -2468,6 +2628,20 @@ class Journal extends ItemView {
         });
       }
     };
+  }
+  private askDelete(x: Row) {
+    const m = modal(this.app, "Delete entry?", "db-ask-modal");
+    noteText(m.contentEl, x.t, this.plugin, this.plugin.journalPath(x.day));
+    button(
+      row(m.contentEl),
+      "Delete",
+      async () => {
+        await this.plugin.change(x);
+        m.close();
+      },
+      "mod-warning",
+    );
+    m.open();
   }
   private drawReport(root: Box) {
     const bar = row(root),

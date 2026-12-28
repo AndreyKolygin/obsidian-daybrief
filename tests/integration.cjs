@@ -48,6 +48,9 @@ class MockElement {
   focus() {
     this.focused = true;
   }
+  getBoundingClientRect() {
+    return { left: 0, bottom: 0 };
+  }
   scrollIntoView(o) {
     this.scrolled = o.block;
   }
@@ -100,6 +103,46 @@ class Modal {
   }
 }
 let saved;
+const notices = [];
+class Notice {
+  messageEl = new MockElement();
+  constructor(text) {
+    this.text = text;
+    notices.push(this);
+  }
+  hide() {}
+}
+
+class Menu {
+  items = [];
+  setUseNativeMenu() {
+    return this;
+  }
+  addItem(build) {
+    const item = {};
+    for (const key of ["Title", "Icon", "Checked", "Warning"])
+      item["set" + key] = (value) => {
+        item[key.toLowerCase()] = value;
+        return item;
+      };
+    item.onClick = (run) => {
+      item.run = run;
+      return item;
+    };
+    build(item);
+    this.items.push(item);
+    return this;
+  }
+  onHide() {}
+  showAtPosition() {
+    Menu.last = this;
+  }
+  names() {
+    return this.items.map(
+      (i) => i.title.children?.at(-1).textContent ?? i.title,
+    );
+  }
+}
 class PluginSettingTab {
   update() {}
   refreshDomState() {}
@@ -188,6 +231,7 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
   navigator: { clipboard },
   Event,
   createDiv: () => new MockElement(),
+  createFragment: () => new MockElement(),
   require: () => ({
     moment: { utc: () => require("moment").utc([2026, 11, 25, 13, 45, 9]) },
     Component: class {
@@ -212,12 +256,13 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
       },
     },
     PluginSettingTab,
+    Menu,
     Modal,
     Platform: platform,
     ItemView,
     TFile,
     Plugin: MockPlugin,
-    Notice: class {},
+    Notice,
     setIcon(el, icon) {
       el.icon = icon;
     },
@@ -688,12 +733,11 @@ test("Время под кнопками в обоих видах и в поис
     const check = () => {
       const tools = view.contentEl.querySelector(".db-tools");
       assert(tools);
-      const [buttons, time] = tools.children;
       assert.equal(
-        buttons.children.map((b) => b.attr["aria-label"]).join(","),
-        "Edit,Move to another date,Delete",
+        tools.children.map((b) => b.attr["aria-label"]).join(","),
+        "Edit,Move to another date,Delete,Actions",
       );
-      assert.equal(time.cls, "wl-time");
+      const time = view.contentEl.querySelector(".wl-time");
       assert.match(time.textContent, /^\d\d:\d\d$/);
     };
     check();
@@ -730,6 +774,8 @@ test("Многострочная заметка из выделения, отк�
   const links = view.contentEl.all().filter((e) => e.tag === "a");
   assert.equal(links[0].attr.href, "https://example.org/plan");
   assert.equal(links[0].textContent, "План");
+  assert.equal(links[1].textContent, "example · test");
+  assert.equal(links[1].attr.title, "https://example.org/test?x=2");
   assert.equal(links[1].attr.href, "https://example.org/test?x=2");
   p.quick("", p.rows[0]);
   assert.equal(field().value, t);
@@ -791,12 +837,12 @@ test("Подсказки, открытие внутренней ссылки, п
     const view = p.factory({ app: p.app, getRoot: () => parent });
     view.navigate("2026-03-02", false);
     assert.equal(
-      view.contentEl.querySelector(".db-from").textContent,
-      "↪ From 2026-03-01",
-    );
-    assert.equal(
       view.contentEl.querySelector(".db-move-count").attr["aria-label"],
       "1 move",
+    );
+    assert.equal(
+      view.contentEl.querySelector(".db-history-day").textContent,
+      "1 Mar",
     );
     assert(!view.contentEl.querySelector(".wl-time"));
     const link = view.contentEl.querySelector(".db-wiki");
@@ -839,7 +885,7 @@ test("Переход в обе стороны находит запись по I
     v.navigate(moved.day, false);
     await pick(v.contentEl, "Filter by category", 2);
     await toggleFilter(v.contentEl, "Statuses", "Done");
-    const back = v.contentEl.btn("↪ From " + original.day);
+    const back = v.contentEl.btn("1 Jun");
     v.captureInput.value = "Черновик";
     await back.onclick();
 
@@ -847,7 +893,7 @@ test("Переход в обе стороны находит запись по I
     const focus = v.contentEl.all().filter((el) => el.scrolled === "center");
     assert.equal(focus.length, 1);
     assert(focus[0].focused);
-    const forward = focus[0].btn("→ " + moved.day);
+    const forward = focus[0].btn("→ 2 Jun");
     assert(forward);
     await forward.onclick();
     assert.equal(v.day, moved.day);
@@ -856,7 +902,7 @@ test("Переход в обе стороны находит запись по I
       v.contentEl
         .all()
         .find((el) => el.focused && el.scrolled === "center")
-        .btn("↪ From " + original.day),
+        .btn("1 Jun"),
     );
   }
 });
@@ -1318,15 +1364,15 @@ test("Empty day and completed day hide destination, Cancel makes no journal chan
   );
   assert.ok(dialog.querySelector(".db-end-date").hidden);
 });
-test("Move die caps at six and adds a plus only after six moves", async () => {
+test("Move count opens the history and stands out from the third move", async () => {
   const p = await draftPlugin();
-  const days = Array.from({ length: 9 }, (_, i) => "2026-12-1" + i);
+  const days = Array.from({ length: 5 }, (_, i) => "2026-12-1" + i);
   p.rows = [];
   for (const [i, day] of days.entries()) {
     p.rows.push({
       day,
       from: days[i - 1],
-      id: "die",
+      id: "moved",
       k: 1,
       t: "Review",
       p: "",
@@ -1334,15 +1380,27 @@ test("Move die caps at six and adds a plus only after six moves", async () => {
       share: true,
     });
     const view = draftView(p, day);
-    const die = view.contentEl.querySelector(".db-move-count");
-    if (i === 0) assert(!die);
+    const count = view.contentEl
+      .all()
+      .find((e) => e.cls?.startsWith("db-move-count"));
+    if (i === 0) assert(!count);
     else {
-      assert.equal(die.icon, "dice-" + Math.min(i, 6));
-      assert.equal(die.attr.title, i === 1 ? "1 move" : i + " moves");
-      assert.equal(die.attr["data-overflow"], i > 6 ? "true" : undefined);
+      assert.equal(count.attr["aria-label"], i === 1 ? "1 move" : i + " moves");
+      assert.equal(count.cls.includes("db-many"), i > 2);
+      const history = view.contentEl.querySelector(".db-history");
+      assert(history.hidden);
+      await count.onclick();
+      assert(!history.hidden);
       assert.equal(
-        die.children.map((c) => c.textContent).join(""),
-        i > 6 ? "+" : "",
+        history.children.map((c) => c.textContent).join(" "),
+        days
+          .slice(0, i + 1)
+          .map((d) => d.slice(-2) + " Dec")
+          .join(" → "),
+      );
+      assert.equal(
+        history.querySelector(".db-history-now").textContent,
+        day.slice(-2) + " Dec",
       );
     }
     await view.onClose();
@@ -1364,19 +1422,20 @@ test("Journal and sidebar group labels, project and both transfer links", async 
         time: "12:00",
       }));
       const v = draftView(p, days[1], root);
-      const info = v.contentEl.all().find((e) => e.cls === "wl-muted db-info");
-      const labels = v.contentEl.querySelector(".db-labels");
-      assert.deepEqual(
-        labels.children.map((e) => e.children[e.selectedIndex].text),
-        ["Planned", share ? "Work" : "Personal"],
-      );
+      const info = v.contentEl.querySelector(".db-info");
+      assert.equal(info.children[0].textContent, "Planned");
+      assert.equal(info.querySelector(".db-entry-project").textContent, "ATC");
+      const category = info.all().find((e) => e.className === "db-visibility");
       assert.equal(
-        v.contentEl.querySelector(".db-entry-project").children[1].textContent,
-        "ATC",
+        category.children[category.selectedIndex].text,
+        share ? "Work" : "Personal",
       );
+      assert.equal(info.querySelector(".db-next").textContent, "→ 16 Dec");
       assert.deepEqual(
-        info.children.map((e) => e.textContent ?? e.attr["aria-label"]),
-        ["↪ From " + days[0], "→ " + days[2], "2 moves"],
+        v.contentEl
+          .querySelector(".db-history")
+          .children.map((e) => e.textContent),
+        ["13 Dec", "→", "14 Dec", "→", "16 Dec"],
       );
       for (const day of [days[0], days[2]]) {
         v.navigate(day, false);
@@ -2167,4 +2226,107 @@ test("Typing in text settings redraws the journal once or not at all", async () 
   assert.equal(draws, 2);
   p.onunload();
   leaves.length = 0;
+});
+
+const dayView = async (rows) => {
+  files.clear();
+  saved = undefined;
+  leaves.length = 0;
+  const p = new moduleMock.exports.default();
+  p.app = { vault, workspace };
+  await p.onload();
+  vault.create("DayBrief/2026/12/2026-12-16.md", rows.join("\n") + "\n");
+  await p.refresh();
+  const view = p.factory({ app: p.app, getRoot: () => workspace.rootSplit });
+  await view.onOpen();
+  view.navigate("2026-12-16", false);
+  leaves.push({ view });
+  const blocks = () =>
+    Object.fromEntries(
+      view.contentEl
+        .all()
+        .filter((e) => e.cls?.startsWith("db-block "))
+        .map((block) => [
+          block.querySelector(".db-block-title").children.at(-2).textContent +
+            " " +
+            block.querySelector(".db-block-count").textContent,
+          block
+            .all()
+            .filter((e) => e.cls === "db-note")
+            .map((e) => e.textContent),
+        ]),
+    );
+  return { p, view, blocks };
+};
+test("A day shows blockers, then the timeline, then entries without a time", async () => {
+  const from = "from=2026-12-15";
+  const { p, view, blocks } = await dayView([
+    "- 17:00 · Note – Late <!-- wl:a report -->",
+    "- --:-- · Planned – Off <!-- wl:b report -->",
+    "- 00:00 · Done – Carried done <!-- wl:c report " + from + " -->",
+    "- 00:00 · In progress – Carried now <!-- wl:d report " + from + " -->",
+    "- 09:00 · Blocker – Stuck <!-- wl:e report -->",
+    "- 08:00 · Meeting – Early <!-- wl:f report -->",
+  ]);
+  const before = {
+    "Needs attention 1": ["Stuck"],
+    "Timeline 2": ["Early", "Late"],
+    "No time 3": ["Carried now", "Carried done", "Off"],
+  };
+  assert.deepEqual(blocks(), before);
+
+  // Change the blocker to Done from the menu, then take it back.
+  const message = notices.length;
+  await view.contentEl.querySelector(".db-kind").onclick();
+  assert.equal(
+    Menu.last.names().join(),
+    "Done,Planned,In progress,Blocker,Meeting,Note",
+  );
+  assert(Menu.last.items[3].checked);
+  const done = Menu.last.items[0].run();
+  await done;
+  await p.refresh();
+  assert.deepEqual(blocks(), {
+    "Timeline 3": ["Early", "Stuck", "Late"],
+    "No time 3": ["Carried now", "Carried done", "Off"],
+  });
+  assert.equal(p.rows.find((x) => x.id === "e").time, "09:00");
+  const notice = notices[message];
+  assert.equal(notice.text, "Blocker → Done");
+  await notice.messageEl.btn("Undo").onclick();
+  assert.deepEqual(blocks(), before);
+  assert.equal(notices.length, message + 1);
+
+  // The dot marks an open entry as done.
+  await view.contentEl.btn("Mark as done").onclick();
+  assert.equal(p.rows.find((x) => x.id === "e").k, 0);
+
+  // Undo leaves an entry alone when it has changed again.
+  const stale = notices.at(-1);
+  await p.change(
+    p.rows.find((x) => x.id === "e"),
+    { ...p.rows.find((x) => x.id === "e"), k: 2 },
+  );
+  await stale.messageEl.btn("Undo").onclick();
+  assert.equal(p.rows.find((x) => x.id === "e").k, 2);
+});
+test("More than five carried entries fold without hiding new entries", async () => {
+  const { view, blocks } = await dayView([
+    ...Array.from(
+      { length: 7 },
+      (_, i) =>
+        `- 00:00 · Planned – Carried ${i} <!-- wl:c${i} report from=2026-12-15 -->`,
+    ),
+    "- --:-- · Planned – New <!-- wl:n report -->",
+  ]);
+  const shown = () => blocks()["No time 8"];
+  assert.equal(shown().length, 6);
+  assert.equal(shown().at(-1), "New");
+  await view.contentEl.btn("Show 2 more").onclick();
+  assert.equal(shown().length, 8);
+  await view.contentEl.btn("Show less").onclick();
+  assert.equal(shown().length, 6);
+  // A link to a folded entry unfolds the list.
+  view.jump("2026-12-16", "c6");
+  assert.equal(shown().length, 8);
 });
