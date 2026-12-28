@@ -937,7 +937,7 @@
 }
 @container (max-width:510px) {
   .wl-main .wl-list .wl-item {
-    grid-template-columns: minmax(0, 1fr) 72px;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 5px 6px;
     padding: 7px 5px;
   }
@@ -956,10 +956,16 @@
     flex: none;
   }
   .wl-main .wl-item .db-tools {
-    grid-area: 1/2 / span 2;
+    grid-area: 1/2;
+    flex-direction: row;
+    gap: 4px;
+  }
+  .wl-main .wl-item .db-tools .wl-time {
+    order: -1;
+    min-width: 0;
   }
   .wl-main .wl-item .wl-text {
-    grid-area: 2/1;
+    grid-area: 2/1 / auto/-1;
   }
   .db-center .wl-controls .db-category {
     order: 1;
@@ -1226,13 +1232,16 @@ body .wl.wl-main .wl-row[hidden],
   opacity: 0.45;
   cursor: default;
 }
+@container (max-width:325px) {
+  .wl-main .wl-item .db-tools {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .wl-main .wl-item .db-tools .wl-time {
+    order: 0;
+  }
+}
 @container (max-width:300px) {
-  .wl-main .wl-list .wl-item .wl-text {
-    grid-column: 1/-1;
-  }
-  .wl-main .wl-list .wl-item .db-tools {
-    grid-row: 1;
-  }
   .wl-main .wl-item .db-labels select.db-visibility {
     width: 75px;
   }

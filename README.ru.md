@@ -1,4 +1,4 @@
-# DayBrief 0.14.1
+# DayBrief 0.14.2
 
 [English](README.md) · [Последний релиз](https://github.com/AndreyKolygin/obsidian-daybrief/releases/latest)
 
