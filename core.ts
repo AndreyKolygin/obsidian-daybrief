@@ -36,6 +36,17 @@ export function visibleTime(x: Row) {
     ? ""
     : x.time;
 }
+// Values checked in a journal filter. "Not" shows everything except them.
+export class Picked<T> extends Set<T> {
+  not = false;
+  accepts(value: T) {
+    return !this.size || this.has(value) !== this.not;
+  }
+  reset() {
+    this.clear();
+    this.not = false;
+  }
+}
 export function journalOrder(x: Row, y: Row) {
   return (
     y.day.localeCompare(x.day) ||

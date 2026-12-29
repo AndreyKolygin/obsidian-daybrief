@@ -659,6 +659,25 @@ test("Journal and sidebar combine multiple statuses and projects with search and
     ]);
     await toggleFilter(root, "Statuses");
     assert.equal(visible().length, 6);
+    // "Not" applies to every checked value and keeps entries without a project.
+    await toggleFilter(root, "Statuses", "Not");
+    assert(root.btn("All statuses"));
+    assert.equal(visible().length, 6);
+    await toggleFilter(root, "Statuses", "Done");
+    assert(root.btn("Not Done"));
+    assert.deepEqual(visible(), ["Item 1", "Item 2", "Item 3", "Item 5"]);
+    await toggleFilter(root, "Projects", "Not", "CRM");
+    assert(root.btn("Not CRM"));
+    assert.deepEqual(visible(), ["Item 1", "Item 3"]);
+    await toggleFilter(root, "Statuses");
+    assert.equal(v.statuses.not, false);
+    assert.deepEqual(visible(), ["Item 1", "Item 3", "Item 4"]);
+    await toggleFilter(root, "Projects", "Atlas");
+    assert(root.btn("Not 2 projects"));
+    assert.deepEqual(visible(), ["Item 3", "Item 4"]);
+    await toggleFilter(root, "Projects", "Not");
+    assert(root.btn("Projects · 2"));
+    assert.deepEqual(visible(), ["Item 0", "Item 1", "Item 2", "Item 5"]);
   }
 });
 const category = (form) =>

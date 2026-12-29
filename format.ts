@@ -2,14 +2,15 @@ export const actions = [
   ["bold", "Bold", "bold"],
   ["italic", "Italic", "italic"],
   ["strike", "Strikethrough", "strikethrough"],
-  ["highlight", "Highlight", "highlighter"],
-  ["code", "Inline code", "code"],
-  ["link", "Link", "link"],
-  ["wiki", "Note link", "brackets"],
   ["bullet", "Bulleted list", "list"],
   ["number", "Numbered list", "list-ordered"],
   ["task", "Task list", "list-checks"],
   ["quote", "Quote", "quote"],
+  ["divider", "Divider", "minus"],
+  ["link", "Link", "link"],
+  ["wiki", "Note link", "brackets"],
+  ["highlight", "Highlight", "highlighter"],
+  ["code", "Inline code", "code"],
   ["block", "Code block", "square-code"],
 ] as const;
 export type Action = (typeof actions)[number][0];
@@ -45,6 +46,21 @@ export function editMarkdown(
       url || !selected ? 1 : label.length + 3,
       url || !selected ? label.length : target.length,
     );
+  }
+  if (action === "divider") {
+    // Add the line below the selection, so no text is split or replaced.
+    const next = value.indexOf("\n", end);
+    const last = next < 0 ? value.length : next;
+    const first = value.slice(0, last).lastIndexOf("\n") + 1;
+    const blank = !value.slice(first, last).trim();
+    const from = blank ? first : last;
+    const above = value.slice(0, from);
+    // Without an empty line above, "---" turns the text into a heading.
+    const gap = !above.trim() || /\n[ \t]*\n$/.test(above) ? "" : "\n";
+    const text = (blank ? "" : "\n") + gap + "---";
+    return next < 0
+      ? change(from, last, text + "\n", text.length + 1, 0)
+      : change(from, last, text, text.length + 1, 0);
   }
   if (["bullet", "task", "number", "quote", "block"].includes(action)) {
     const first = value.slice(0, start).lastIndexOf("\n") + 1;

@@ -43,7 +43,7 @@ Links appear as short labels, such as an issue number or the site name. Hover ov
 
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
-Select **All statuses** or **All projects** to check multiple values in the journal or sidebar. An entry must match one selected status and one selected project. Leave a filter empty to include all values. Choose **Done** to close the list.
+Select **All statuses** or **All projects** to check multiple values in the journal or sidebar. An entry must match one selected status and one selected project. To see everything except the checked values, check **Not** at the top of the list. For example, **Not** with **Done** shows all entries that are not completed. Statuses and projects each have their own **Not**. Entries without a project stay visible when you exclude projects. Leave a filter empty to include all values. Choose **Done** to close the list.
 
 ### Choose how Enter works
 
@@ -59,7 +59,7 @@ Select the clock when adding or editing an entry. Enter a time, select **Now** t
 
 ## Format an entry
 
-Select text and use the toolbar for emphasis, highlights, links, lists, quotes or code. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link.
+Select text and use the toolbar for emphasis, lists, quotes, links, highlights or code. **Divider** adds a horizontal line below the current line and leaves your text as it is. Press **Ctrl/Cmd+B** for bold, **Ctrl/Cmd+I** for italics or **Ctrl/Cmd+K** for a link.
 
 The calendar and clock buttons insert the current local date or time at the cursor, replacing any selection. In **Settings → DayBrief → Formatting**, set each stamp format using Moment.js tokens. Use `DD.MM.YYYY HH:mm` to insert both in one click. Clear a format to restore its default. Stamps are plain text and leave the entry time unchanged.
 

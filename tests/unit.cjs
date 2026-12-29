@@ -280,6 +280,38 @@ test("Markdown block actions respect line boundaries", () => {
   assert.equal(editMarkdown("a\nb", 0, 3, "task").text, "- [ ] a\n- [ ] b");
   assert.equal(editMarkdown("```", 0, 3, "block").text, "````\n```\n````");
 });
+test("Divider goes below the current line and never makes a heading", () => {
+  /** @param {string} text @param {number} start */
+  const insert = (text, start, end = start) => {
+    const c = editMarkdown(text, start, end, "divider");
+    assert.ok(c.from <= c.to);
+    const value = text.slice(0, c.from) + c.text + text.slice(c.to);
+    assert.equal(c.start, c.end);
+    return value.slice(0, c.start) + "|" + value.slice(c.start);
+  };
+  assert.equal(insert("", 0), "---\n|");
+  assert.equal(insert("\ntext", 0), "---\n|text");
+  assert.equal(insert("text", 2), "text\n\n---\n|");
+  assert.equal(insert("text\n", 5), "text\n\n---\n|");
+  assert.equal(insert("text\n\n", 6), "text\n\n---\n|");
+  assert.equal(insert("one\ntwo", 1), "one\n\n---\n|two");
+  assert.equal(insert("one\n\ntwo", 4), "one\n\n---\n|two");
+  assert.equal(insert("one\ntwo\nend", 0, 6), "one\ntwo\n\n---\n|end");
+  const r = { ...item, t: "- one\n\n---\ntwo" };
+  assert.equal(read(append("", [r]), a)[0].t, r.t);
+});
+test("Toolbar groups styles, blocks, links and code", () => {
+  const { actions } = require("../format");
+  assert.deepEqual(
+    actions.map((x) => x[0]),
+    [
+      ...["bold", "italic", "strike"],
+      ...["bullet", "number", "task", "quote", "divider"],
+      ...["link", "wiki"],
+      ...["highlight", "code", "block"],
+    ],
+  );
+});
 test("Preserve Markdown across journal and project report", () => {
   const r = { ...item, t: "- [ ] **task**\n- [x] [[note]]\n\n>text" };
   assert.equal(read(append("", [r]), a)[0].t, r.t);

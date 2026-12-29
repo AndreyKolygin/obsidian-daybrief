@@ -27,6 +27,7 @@ import {
   setIcon,
 } from "obsidian";
 import {
+  Picked,
   Row,
   types,
   linkParts,
@@ -169,7 +170,7 @@ function multiFilter<T>(
   app: App,
   host: Box,
   title: string,
-  selected: Set<T>,
+  selected: Picked<T>,
   options: () => T[],
   label: (value: T) => string,
   refresh: () => void,
@@ -180,27 +181,44 @@ function multiFilter<T>(
     title,
     () => {
       const m = modal(app, title, "db-filter-modal");
-      const list = m.contentEl.createDiv({ cls: "db-filter-options" });
-      const checks = options().map((value) => {
-        const option = list.createEl("label");
-        const check = option.createEl("input", {
+      const option = (
+        host: Box,
+        name: string,
+        checked: boolean,
+        apply: (on: boolean) => void,
+      ) => {
+        const line = host.createEl("label");
+        const check = line.createEl("input", {
           type: "checkbox",
-          attr: { "aria-label": label(value) },
+          attr: { "aria-label": name },
         });
-        option.createSpan({ text: label(value) });
-        check.checked = selected.has(value);
+        line.createSpan({ text: name });
+        check.checked = checked;
         check.onchange = () => {
-          if (check.checked) selected.add(value);
-          else selected.delete(value);
+          apply(check.checked);
           refresh();
         };
         return check;
-      });
+      };
+      // "Not" stays above the scrolling list and applies to every value in it.
+      const not = option(
+        m.contentEl.createDiv({ cls: "db-filter-options db-filter-not" }),
+        "Not",
+        selected.not,
+        (on) => (selected.not = on),
+      );
+      const list = m.contentEl.createDiv({ cls: "db-filter-options" });
+      const checks = options().map((value) =>
+        option(list, label(value), selected.has(value), (on) => {
+          if (on) selected.add(value);
+          else selected.delete(value);
+        }),
+      );
       if (!checks.length) list.createDiv({ text: "No projects yet" });
       const actions = row(m.contentEl);
       button(actions, all, () => {
-        selected.clear();
-        for (const check of checks) check.checked = false;
+        selected.reset();
+        for (const check of [not, ...checks]) check.checked = false;
         refresh();
       });
       button(actions, "Done", () => m.close(), "wl-push mod-cta");
@@ -211,10 +229,15 @@ function multiFilter<T>(
   trigger.setAttribute("aria-haspopup", "dialog");
   return () => {
     const names = [...selected].map(label);
+    const not = selected.not && names.length ? "Not " : "";
     const summary =
-      names.length > 1 ? title + " · " + names.length : (names[0] ?? all);
+      names.length > 1
+        ? not
+          ? not + names.length + " " + title.toLowerCase()
+          : title + " · " + names.length
+        : not + (names[0] ?? all);
     trigger.setText(summary);
-    trigger.setAttribute("title", names.join(", ") || all);
+    trigger.setAttribute("title", not + (names.join(", ") || all));
     trigger.setAttribute("aria-label", title + ", " + summary);
     trigger.setAttribute("data-active", String(selected.size > 0));
   };
@@ -1835,11 +1858,11 @@ class Journal extends ItemView {
   private range = 1;
   private a = "";
   private b = "";
-  private selectedProjects = new Set<string>();
+  private selectedProjects = new Picked<string>();
   private periodProject = "";
   private target?: { day: string; id: string };
   private categoryFilter = 0;
-  private statuses = new Set<number>();
+  private statuses = new Picked<number>();
   private query = "";
   private body?: Box;
   private calendar?: Box;
@@ -2016,8 +2039,8 @@ class Journal extends ItemView {
       new Notice("Save your entry or clear the field first.");
       return;
     }
-    if (!this.statuses.has(entry.k)) this.statuses.clear();
-    if (!this.selectedProjects.has(entry.p)) this.selectedProjects.clear();
+    if (!this.statuses.accepts(entry.k)) this.statuses.reset();
+    if (!this.selectedProjects.accepts(entry.p)) this.selectedProjects.reset();
     if (this.categoryFilter && this.categoryFilter !== (entry.share ? 2 : 1))
       this.categoryFilter = 0;
     this.target = { day, id };
@@ -2217,8 +2240,8 @@ class Journal extends ItemView {
           this.body?.querySelector<HTMLInputElement>(".wl-project")?.value ||
           "";
         this.query = "";
-        this.statuses.clear();
-        this.selectedProjects.clear();
+        this.statuses.reset();
+        this.selectedProjects.reset();
         this.nextProject = p;
         this.draw();
         if (this.captureInput)
@@ -2350,7 +2373,9 @@ class Journal extends ItemView {
       const key = JSON.stringify([
         q,
         this.categoryFilter,
+        this.statuses.not,
         [...this.statuses],
+        this.selectedProjects.not,
         [...this.selectedProjects],
       ]);
       if (key !== listKey) {
@@ -2364,8 +2389,8 @@ class Journal extends ItemView {
             ? (x.t + " " + x.p).toLowerCase().replace(/\s+/g, " ").includes(q)
             : x.day === this.day) &&
           (!this.categoryFilter || x.share === (this.categoryFilter === 2)) &&
-          (!this.statuses.size || this.statuses.has(x.k)) &&
-          (!this.selectedProjects.size || this.selectedProjects.has(x.p)),
+          this.statuses.accepts(x.k) &&
+          this.selectedProjects.accepts(x.p),
       );
       const moves = moveChains(all);
       const isAt = (x: Row, at?: { id: string; day: string }) =>
