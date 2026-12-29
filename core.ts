@@ -504,3 +504,56 @@ export function report(rows: Row[], a: string, b: string, project = "") {
   }
   return out.join("\n") + "\n";
 }
+
+export type ProjectChoice = { name: string; kind: "project" | "new" | "none" };
+
+/** Projects from the journal, the most recently used first. */
+export function recentProjects(rows: Row[]) {
+  const last = new Map<string, string>();
+  for (const x of rows) {
+    if (!x.p) continue;
+    const at = x.day + " " + x.time;
+    const seen = last.get(x.p);
+    if (seen === undefined || at > seen) last.set(x.p, at);
+  }
+  return [...last]
+    .sort(([a, x], [b, y]) =>
+      x === y ? a.localeCompare(b, "en") : x < y ? 1 : -1,
+    )
+    .map(([name]) => name);
+}
+
+/** The full list until the user types, then the matches and the new name. */
+export function projectChoices(
+  names: string[],
+  value: string,
+  typed: boolean,
+): ProjectChoice[] {
+  const query = value.trim().toLowerCase();
+  const pick = (name: string): ProjectChoice => ({ name, kind: "project" });
+  if (!query) return names.map(pick);
+  const same = names.filter((n) => n.toLowerCase() === query);
+  if (!typed) {
+    // Keep the current project first, so that Enter does not change it.
+    const rest = names.filter((n) => !same.includes(n));
+    return [
+      ...(same.length ? same : [value.trim()]).map(pick),
+      ...rest.map(pick),
+      { name: "", kind: "none" },
+    ];
+  }
+  const words = query.split(/\s+/);
+  const rank = (n: string) => {
+    const s = n.toLowerCase();
+    return s === query ? 0 : s.startsWith(query) ? 1 : 2;
+  };
+  const found = names
+    .filter((n) => words.every((w) => n.toLowerCase().includes(w)))
+    .sort((a, b) => rank(a) - rank(b));
+  return [
+    ...found.map(pick),
+    ...(same.length
+      ? []
+      : [{ name: value.trim(), kind: "new" } as ProjectChoice]),
+  ];
+}

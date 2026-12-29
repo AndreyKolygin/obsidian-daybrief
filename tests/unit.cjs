@@ -14,6 +14,8 @@ const {
   plus,
   latest,
   line,
+  projectChoices,
+  recentProjects,
 } = require("../core");
 const a = "2026-12-31",
   b = "2027-01-01";
@@ -396,4 +398,38 @@ test("Move history follows the chain, including moves back in time", () => {
   // A blocker that moved on no longer asks for attention on its old day.
   assert.equal(dayBlocks([rows[2]], moves).attention.length, 0);
   assert.equal(dayBlocks([rows[2]], new Map()).attention.length, 1);
+});
+
+test("Project choices start with recent names and never hide a new one", () => {
+  /** @param {string} p @param {string} day */
+  const row = (p, day, time = "10:00") => ({ ...item, p, day, time });
+  const names = recentProjects([
+    row("Alpha", "2099-07-01"),
+    row("Mobile app", "2099-07-09", "09:00"),
+    row("", "2099-07-10"),
+    row("Design", "2099-07-09", "12:00"),
+    row("Alpha", "2099-06-01"),
+  ]);
+  assert.deepEqual(names, ["Design", "Mobile app", "Alpha"]);
+  /** @param {string} value @param {boolean} typed */
+  const list = (value, typed) =>
+    projectChoices(names, value, typed).map((c) => c.kind + ":" + c.name);
+  assert.deepEqual(list("", false), [
+    "project:Design",
+    "project:Mobile app",
+    "project:Alpha",
+  ]);
+  // The current project comes first, so Enter keeps it.
+  assert.deepEqual(list("Alpha", false), [
+    "project:Alpha",
+    "project:Design",
+    "project:Mobile app",
+    "none:",
+  ]);
+  assert.deepEqual(list("app mob", true), [
+    "project:Mobile app",
+    "new:app mob",
+  ]);
+  assert.deepEqual(list("mobile APP", true), ["project:Mobile app"]);
+  assert.deepEqual(list(" Site ", true), ["new:Site"]);
 });

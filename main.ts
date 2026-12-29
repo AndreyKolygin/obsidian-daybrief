@@ -1,6 +1,7 @@
 import { Drafts, Draft } from "./drafts";
 import { attachEditor, renderMarkdown, TaskControls } from "./markdown";
 import { wikiPicker } from "./wiki";
+import { ProjectSuggest } from "./project";
 import { planChange, commitChange, folderName, Mode, Plan } from "./migration";
 import {
   defaults,
@@ -1144,6 +1145,11 @@ export default class DayBrief extends Plugin {
     const original = x?.t ?? (/^\s*>\s/.test(text) ? "> " : "");
     let literal = original;
     const form = root.createDiv({ cls: "wl-capture" });
+    const top = form.createDiv({ cls: "db-entry-top" });
+    const kinds = top.createDiv({
+      cls: "db-kinds",
+      attr: { role: "group", "aria-label": "Entry type" },
+    });
     const input = form.createEl("textarea", {
       cls: "wl-entry",
       attr: {
@@ -1166,6 +1172,7 @@ export default class DayBrief extends Plugin {
         void this.saveSettings().catch(fail);
       },
       (s) => parseInput(s, 0, "", literal).t,
+      top,
     );
     this.editFields.set(input, edit);
     this.previewUpdates.set(input, refresh);
@@ -1178,63 +1185,89 @@ export default class DayBrief extends Plugin {
     );
     let draft: ReturnType<Drafts["bind"]> | undefined;
     const bar = row(form, "wl-controls");
-    const kind = select(
-      bar,
-      types,
-      x?.k ?? Number(this.settings.kind),
-      "Entry type",
-      (i) => {
+    let chosen = x?.k ?? Number(this.settings.kind);
+    let current = chosen;
+    const typeButtons = types.map((name, i) => {
+      const b = button(kinds, name, () => {
         chosen = i;
         const prefix = inputPrefix(input.value, literal);
         if (prefix) input.value = input.value.slice(prefix[0].length);
         sync();
         draft?.change();
         edit();
-      },
-    );
-    const project = field(bar, "+ Project", x?.p ?? initialProject);
-    project.addClass("wl-project");
-    const list = form.createEl("datalist");
-    list.id = "wl-" + crypto.randomUUID();
-    project.setAttribute("list", list.id);
-    const fill = () => {
-      list.empty();
-      projects(this.rows).forEach((t) => list.createEl("option", { value: t }));
-    };
-    project.onfocus = fill;
-    const group = bar.createDiv({
-      cls: "db-category",
-      attr: { role: "group", "aria-label": "Entry category" },
-    });
-    const prefs = this.settings;
-    group.hidden = !prefs.showCategories;
-    let chosen = kind.selectedIndex;
-    let manual = x?.share;
-    let work = false;
-    const options = ["Personal", "Work"].map((name, i) => {
-      const b = button(group, name, () => {
-        manual = i === 1;
-        sync();
-        draft?.change();
       });
-      b.setAttribute(
-        "title",
-        i ? "Work · Include in reports" : "Personal · Exclude from reports",
-      );
+      b.addClass("wl-k" + i);
+      b.empty();
+      b.createSpan({ text: name });
+      // Keep the focus, and the keyboard on a phone, in the text.
+      b.onmousedown = (e) => e.preventDefault();
       return b;
     });
+    const box = bar.createDiv({ cls: "db-project" });
+    const project = field(box, "+ Project", x?.p ?? initialProject);
+    project.addClass("wl-project");
+    project.setAttribute("autocomplete", "off");
+    setIcon(box.createSpan({ cls: "db-chevron" }), "chevron-down");
+    new ProjectSuggest(
+      this.app,
+      project,
+      () => this.rows,
+      (name) => {
+        project.value = name;
+        sync();
+        draft?.change();
+        edit();
+      },
+    );
+    const prefs = this.settings;
+    let manual = x?.share;
+    let work = false;
+    const category = button(
+      bar,
+      "Entry category",
+      () =>
+        showMenu(category, (menu) => {
+          for (const [name, value, note] of [
+            ["Work", true, "Include in reports"],
+            ["Personal", false, "Exclude from reports"],
+          ] as const)
+            menu.addItem((item) =>
+              item
+                .setTitle(name + " · " + note)
+                .setChecked(work === value)
+                .onClick(() => {
+                  manual = value;
+                  sync();
+                  draft?.change();
+                }),
+            );
+        }),
+      "db-category",
+    );
+    category.empty();
+    const categoryName = category.createSpan();
+    setIcon(category.createSpan({ cls: "db-chevron" }), "chevron-down");
+    category.setAttribute("aria-haspopup", "menu");
+    category.setAttribute("aria-expanded", "false");
     function sync() {
       if (!x && !input.value.trim()) literal = "";
       input.rows = Math.min(8, input.value.split("\n").length);
       const k = parseInput(input.value, chosen, project.value, literal).k;
-      kind.selectedIndex = k;
-      group.hidden = !prefs.showCategories;
-      bar.setAttribute("data-categories", String(prefs.showCategories));
-      work = manual ?? include(prefs, k);
-      options.forEach((b, i) =>
-        b.setAttribute("aria-pressed", String(work === (i === 1))),
+      current = k;
+      typeButtons.forEach((b, i) =>
+        b.setAttribute("aria-pressed", String(i === k)),
       );
-      kind.className = "wl-status wl-k" + k;
+      // Sets the width where the browser cannot size a field to its text.
+      project.size = project.value.length || 9;
+      category.hidden = !prefs.showCategories;
+      work = manual ?? include(prefs, k);
+      const name = work ? "Work" : "Personal";
+      categoryName.setText(name);
+      category.setAttribute("aria-label", "Entry category: " + name);
+      category.setAttribute(
+        "title",
+        work ? "Work · Include in reports" : "Personal · Exclude from reports",
+      );
       input.placeholder = [
         "What did you finish?",
         "What are you planning?",
@@ -1354,18 +1387,16 @@ export default class DayBrief extends Plugin {
       !!text && !x,
       selected,
     );
-    project.addEventListener("input", draft.change);
+    project.addEventListener("input", () => {
+      sync();
+      draft?.change();
+    });
     project.addEventListener("blur", draft.flush);
     const save = button(
-      compact ? form : actions,
+      actions,
       x ? "Save" : "Log ↵",
       async () => {
-        const parsed = parseInput(
-          input.value,
-          kind.selectedIndex,
-          project.value,
-          literal,
-        );
+        const parsed = parseInput(input.value, current, project.value, literal);
         if (!parsed.t) {
           edit();
           return;
@@ -1408,7 +1439,7 @@ export default class DayBrief extends Plugin {
           edit();
         }
       },
-      "mod-cta wl-push",
+      "mod-cta",
       x ? "" : "send",
     );
     if (!x) save.addClass("wl-submit");

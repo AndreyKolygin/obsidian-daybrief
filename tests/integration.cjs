@@ -143,6 +143,12 @@ class Menu {
     );
   }
 }
+class AbstractInputSuggest {
+  constructor(app, input) {
+    input.suggest = this;
+  }
+  close() {}
+}
 class PluginSettingTab {
   update() {}
   refreshDomState() {}
@@ -256,6 +262,7 @@ vm.runInNewContext(fs.readFileSync("main.js", "utf8"), {
       },
     },
     PluginSettingTab,
+    AbstractInputSuggest,
     Menu,
     Modal,
     Platform: platform,
@@ -408,7 +415,7 @@ test("Настройки, повторное открытие и синхрон�
     .all()
     .filter((x) => x.tag === "input" || x.tag === "textarea");
   assert.equal(inputs[1].value, "Demo");
-  assert.equal(dialog.btn("Personal").attr["aria-pressed"], "true");
+  assert.equal(category(dialog), "Personal");
   inputs[0].value = "Проверка настроек";
   await dialog.btn("Log ↵").onclick();
   for (const { view } of leaves)
@@ -654,6 +661,12 @@ test("Journal and sidebar combine multiple statuses and projects with search and
     assert.equal(visible().length, 6);
   }
 });
+const category = (form) =>
+  form.querySelector(".db-category").attr["aria-label"].split(": ")[1];
+const setCategory = async (form, name) => {
+  await form.querySelector(".db-category").onclick();
+  Menu.last.items.find((i) => i.title.startsWith(name + " ")).run();
+};
 const pick = async (el, name, i) => {
   const field = el.all().find((e) => e.attr?.["aria-label"] === name);
   assert(field, name);
@@ -675,8 +688,7 @@ test("Единая категория, ручной выбор, редактир
   const view = p.factory({ app: p.app, getRoot: () => workspace.rightSplit });
   leaves.push({ view });
   await view.onOpen();
-  const active = (form, label) =>
-    form.btn(label).attr["aria-pressed"] === "true";
+  const active = (form, label) => category(form) === label;
   const input = () => dialog.all().find((e) => e.tag === "textarea");
   await p.tab.setControlValue("category", "personal");
   assert(active(view.contentEl, "Personal"));
@@ -690,7 +702,7 @@ test("Единая категория, ручной выбор, редактир
   await dialog.btn("Log ↵").onclick();
   assert(p.rows.find((x) => x.t === "Записка").share);
   p.quick();
-  await dialog.btn("Personal").onclick();
+  await setCategory(dialog, "Personal");
   input().value = "@ Обсуждение #CRM";
   input().oninput();
   assert(active(dialog, "Personal"));
@@ -699,7 +711,7 @@ test("Единая категория, ручной выбор, редактир
   assert(!edit.share);
   p.quick("", edit);
   assert(active(dialog, "Personal"));
-  await dialog.btn("Work").onclick();
+  await setCategory(dialog, "Work");
   await dialog.btn("Save").onclick();
   assert(p.rows.find((x) => x.t === "Обсуждение").share);
   const visible = (t) => view.contentEl.all().some((e) => e.textContent === t);
@@ -1049,8 +1061,8 @@ test("Draft debounce, metadata, restart, day and sidebar isolation, successful s
     .find((e) => e.attr?.["aria-label"] === "+ Project");
   field.value = "Alpha";
   field.listenerinput();
-  await pick(v.contentEl, "Entry type", 1);
-  await v.contentEl.btn("Personal").onclick();
+  await v.contentEl.btn("Planned").onclick();
+  await setCategory(v.contentEl, "Personal");
   assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1"), undefined);
   await new Promise((resolve) => setTimeout(resolve, 570));
   assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1").length, 1);
@@ -1068,13 +1080,8 @@ test("Draft debounce, metadata, restart, day and sidebar isolation, successful s
       .value,
     "Alpha",
   );
-  assert.equal(restored.contentEl.btn("Personal").attr["aria-pressed"], "true");
-  assert.equal(
-    restored.contentEl
-      .all()
-      .find((e) => e.attr?.["aria-label"] === "Entry type").selectedIndex,
-    1,
-  );
+  assert.equal(category(restored.contentEl), "Personal");
+  assert.equal(restored.contentEl.btn("Planned").attr["aria-pressed"], "true");
   assert.equal(copy.rows.length, 0);
   await restored.contentEl.btn("Log ↵").onclick();
   assert.equal(copy.rows.length, 1);
@@ -1942,9 +1949,7 @@ test("Editing keeps shortcuts already saved in the text and applies new ones", a
 
   p.quick("", p.rows[0]);
   const input = dialog.all().find((e) => e.tag === "textarea");
-  const kind = dialog.all().find((e) => e.tag === "select");
-  kind.selectedIndex = 0;
-  await kind.onchange();
+  await dialog.btn("Done").onclick();
   assert.equal(input.value, "? Fix login #api");
   input.value += " #later";
   await dialog.btn("Save").onclick();
@@ -2329,4 +2334,23 @@ test("More than five carried entries fold without hiding new entries", async () 
   // A link to a folded entry unfolds the list.
   view.jump("2026-12-16", "c6");
   assert.equal(shown().length, 8);
+});
+
+test("The entry form offers known projects and keeps the preview button visible", async () => {
+  const p = await draftPlugin(undefined, { root: "Projects", toolbar: "off" });
+  const v = draftView(p, "2099-07-10");
+  const form = v.contentEl;
+  const project = form
+    .all()
+    .find((e) => e.attr?.["aria-label"] === "+ Project");
+  project.suggest.selectSuggestion({ name: "Mobile app", kind: "project" });
+  assert.equal(project.value, "Mobile app");
+  assert(v.captureInput.focused);
+  assert.equal(form.querySelector(".db-format").hidden, true);
+  const eye = form.all().find((e) => e.cls?.includes("db-eye"));
+  assert(!eye.hidden);
+  assert(!form.querySelector(".db-format").contains(eye));
+  await form.btn("Blocker").onclick();
+  assert.equal(form.btn("Blocker").attr["aria-pressed"], "true");
+  assert.equal(form.btn("Done").attr["aria-pressed"], "false");
 });

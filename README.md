@@ -14,7 +14,7 @@ Requires Obsidian 1.13.0 or later. The interface and report headings are in Engl
 
 Open **DayBrief: Open journal** from the command palette or select the notebook icon. Keep the journal in a tab or either sidebar. Assign a hotkey to **DayBrief: Quick entry** to log something for today from any note.
 
-By default, Enter saves and Shift+Enter adds a line. On macOS these keys are Return and ⇧ Return. Type `[[` for note suggestions. Add a project at the end with `#Project`. A prefix followed by a space sets the entry type. Select **?** to show or hide the shortcut list.
+By default, Enter saves and Shift+Enter adds a line. On macOS these keys are Return and ⇧ Return. Type `[[` for note suggestions. Select a colored type above the text, or start with a prefix and a space. In the project field, choose a recent project or type part of its name to find it. A name that is not in the list creates a new project. You can also add a project at the end with `#Project`. Select **?** to show or hide the shortcut list.
 
 | Example | Type |
 | --- | --- |
@@ -63,7 +63,7 @@ Select text and use the toolbar for emphasis, highlights, links, lists, quotes o
 
 The calendar and clock buttons insert the current local date or time at the cursor, replacing any selection. In **Settings → DayBrief → Formatting**, set each stamp format using Moment.js tokens. Use `DD.MM.YYYY HH:mm` to insert both in one click. Clear a format to restore its default. Stamps are plain text and leave the entry time unchanged.
 
-Use the eye button to toggle **Live Preview**. It starts off and remembers your choice. In the edit window, the preview grows to fit the available space. Long previews scroll separately so **Save** stays visible. When you insert a code block, the editor scrolls to the cursor.
+Use the eye button next to the entry types to toggle **Live Preview**. The button stays visible when the toolbar is hidden. It starts off and remembers your choice. In the edit window, the preview grows to fit the available space. Long previews scroll separately so **Save** stays visible. When you insert a code block, the editor scrolls to the cursor.
 
 ![Markdown source, formatting toolbar and live preview of a launch checklist](docs/screenshots/format-en.jpg)
 

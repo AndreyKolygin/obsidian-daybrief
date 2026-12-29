@@ -178,6 +178,7 @@ export function attachEditor(
   report = false,
   savePreview?: () => void,
   clean = (s: string) => s,
+  eyeHost?: HTMLElement,
 ) {
   const enabled = () => (report ? prefs.renderReports : prefs.renderMarkdown);
   const preview = host.createDiv({
@@ -201,7 +202,8 @@ export function attachEditor(
         input.ownerDocument.activeElement !== input);
   };
   const formatting = tools.createDiv({ cls: "db-format-actions" });
-  const eye = tools.createEl("button", {
+  // Outside the toolbar the eye stays visible while the toolbar is hidden.
+  const eye = (eyeHost ?? tools).createEl("button", {
     cls: "clickable-icon db-eye",
     attr: { type: "button", "aria-label": report ? "Preview" : "Live Preview" },
   });
@@ -222,7 +224,8 @@ export function attachEditor(
     }
     pending = window.setTimeout(() => {
       pending = undefined;
-      const page = createDiv();
+      // Same class as journal entries, so the preview has the same layout.
+      const page = createDiv({ cls: "db-note" });
       void renderMarkdown(app, page, text, source, prefs.compactLists).then(
         () => {
           if (current === revision) live.replaceChildren(page);
