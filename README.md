@@ -8,7 +8,7 @@ Log work as it happens, carry unfinished tasks forward and turn the week’s ent
 
 Requires Obsidian 1.13.0 or later. The interface and report headings are in English.
 
-![DayBrief journal with a quick entry, week navigation, project filters and an interactive checklist](docs/screenshots/journal-en.jpg)
+![DayBrief journal with the entry form, a week calendar and the Needs attention, Timeline and No time blocks](docs/screenshots/journal-en.jpg)
 
 ## Capture a day
 
@@ -39,11 +39,17 @@ Status, project, Work or Personal label and moves sit below the text. A hollow d
 
 Select the status to choose another one. Select the dot of a planned, in-progress or blocked entry to mark it done. The entry moves to its block and keeps its time. **Undo** stays on screen for six seconds.
 
+Hover over an entry to edit, move or delete it. In a sidebar or on a narrow screen, these actions are in the **…** menu.
+
 Links appear as short labels, such as an issue number or the site name. Hover over a link to see the full address. The Markdown file keeps the address as written, and DayBrief does not contact the site. To choose a label yourself, write `[Label](address)`.
 
 ![Compact journal in the right sidebar in dark mode](docs/screenshots/sidebar-en.jpg)
 
-Select **All statuses** or **All projects** to check multiple values in the journal or sidebar. An entry must match one selected status and one selected project. To see everything except the checked values, check **Not** at the top of the list. For example, **Not** with **Done** shows all entries that are not completed. Statuses and projects each have their own **Not**. Entries without a project stay visible when you exclude projects. Leave a filter empty to include all values. Choose **Done** to close the list.
+### Filter entries
+
+Select **All statuses** or **All projects** to check multiple values in the journal. In a sidebar, select the magnifying glass first. An entry must match one selected status and one selected project. To see everything except the checked values, check **Not** at the top of the list. For example, **Not** with **Done** shows all entries that are not completed. Statuses and projects each have their own **Not**. Entries without a project stay visible when you exclude projects. Leave a filter empty to include all values. Choose **Done** to close the list.
+
+![Statuses list with Not and Done checked, so the journal shows every entry that is not completed](docs/screenshots/filter-en.jpg)
 
 ### Choose how Enter works
 
@@ -65,7 +71,7 @@ The calendar and clock buttons insert the current local date or time at the curs
 
 Use the eye button next to the entry types to toggle **Live Preview**. The button stays visible when the toolbar is hidden. It starts off and remembers your choice. In the edit window, the preview grows to fit the available space. Long previews scroll separately so **Save** stays visible. When you insert a code block, the editor scrolls to the cursor.
 
-![Markdown source, formatting toolbar and live preview of a launch checklist](docs/screenshots/format-en.jpg)
+![Markdown source, formatting toolbar and live preview with a list, a divider and highlighted text](docs/screenshots/format-en.jpg)
 
 ### Check off tasks in the journal
 
@@ -75,13 +81,13 @@ Start a line with `- [ ] ` and save the entry. Click the checkbox to mark the ta
 
 Open **Drafts** next to **Report**. The counter shows the drafts saved on this device for the current vault. **Edit** changes the draft text, **Restore** opens it in an editor and **Delete** asks for confirmation.
 
-By default, DayBrief saves after 500 ms of inactivity and when you leave an editor. The main tab, sidebars and quick entry keep separate drafts by date. Report drafts use the selected period and project. Changes to an existing journal entry require confirmation before recovery.
+By default, DayBrief saves after 500 ms of inactivity and when you leave an editor. The main tab, sidebars and quick entry keep separate drafts by date. Report drafts use the selected period and projects. Changes to an existing journal entry require confirmation before recovery.
 
-![Drafts for a sidebar entry, a daily report and an edited journal entry](docs/screenshots/drafts-en.jpg)
+![Drafts for a sidebar entry, a weekly report and an edited journal entry](docs/screenshots/drafts-en.jpg)
 
 ## Close the workday
 
-Use the calendar icon to reschedule one entry, or open **End workday** to review the day.
+Use the calendar icon to move one entry to another date, or open **End workday** to review the day.
 
 Under **Settings → DayBrief → End of day → Days to skip**, select the weekdays to exclude from suggested dates. Use **Sat + Sun** for a standard weekend or **None** for every day. This applies to individual moves and end-of-day carry-over. Days off appear in red in the weekly calendar. You can still pick any date manually.
 
@@ -91,15 +97,19 @@ Under **Settings → DayBrief → End of day → Days to skip**, select the week
 2. Check **Done** for completed entries. Open **Report** to edit, copy or save a daily summary.
 3. Select **End day** to carry the selected tasks forward. Original entries stay in the journal with links between dates. Saving the report is a separate action.
 
+![End workday with four selected tasks, status labels and a destination date](docs/screenshots/close-en.jpg)
+
+### Follow a moved entry
+
 The number of moves appears below the entry and turns red from the third move. Select it to see the dates and open the entry on any of them. Under **Settings → DayBrief → Journal → Open moved entries in**, choose **Journal day** to go to that day, or **Pop-up window** to read the entry without leaving the current day. Moving a task across several days counts as one move.
 
-![End workday with three selected tasks, status labels and a destination date](docs/screenshots/close-en.jpg)
+![Pop-up window with the entry moved to 17 December, its checklist and move history](docs/screenshots/moved-en.jpg)
 
 ## Prepare a report
 
 Use **Prepare report** to choose a day, week, month or custom range. Use **All projects** to pick several projects, or check **Not** to leave the checked ones out. The title lists the projects you picked but never the ones you left out. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
 
-![Weekly report filtered to Atlas with a checklist under Planned](docs/screenshots/report-en.jpg)
+![Weekly report for the Atlas and Studio projects with entries grouped by status](docs/screenshots/report-en.jpg)
 
 ## Set your defaults
 
@@ -107,7 +117,7 @@ Under **Settings → DayBrief → New entries**, choose **Personal**, **Work** o
 
 **Formatting** controls rendering, toolbar visibility and Live Preview. Under **Drafts**, choose automatic saving and recovery, set retention to 1, 7 or 30 days or forever, or clear local drafts. The default is 7 days.
 
-![Settings for Markdown rendering, Live Preview and local draft retention](docs/screenshots/settings.jpg)
+![Journal settings with Open moved entries in, and draft settings with a 7-day retention period](docs/screenshots/settings.jpg)
 
 The screenshots show a demo journal in a browser preview using DayBrief and Obsidian styles. The settings preview uses the plugin’s setting definitions. Appearance varies by theme and device.
 
