@@ -16,6 +16,9 @@ const {
   line,
   projectChoices,
   recentProjects,
+  Picked,
+  projectScope,
+  scopeProjects,
 } = require("../core");
 const a = "2026-12-31",
   b = "2027-01-01";
@@ -85,9 +88,56 @@ test("Последняя версия в периоде и исключение 
   assert.match(weekly, /Completed/);
   assert.doesNotMatch(weekly, /Planned|Секрет/);
   assert.match(report(rows, a, a), /Planned/);
-  assert.equal(report(rows, a, b, "другой"), "");
+  assert.equal(report(rows, a, b, new Picked(["другой"])), "");
   rows[1].share = false;
   assert.equal(report(rows, a, b), "");
+});
+test("Reports combine several projects or leave them out", () => {
+  const rows = ["CRM", "Atlas", "HR", ""].map((p, i) => ({
+    ...item,
+    id: "p" + i,
+    p,
+    t: "Task " + i,
+  }));
+  /** @param {string[]} names */
+  const pick = (names, not = false) => {
+    const picked = new Picked(names);
+    picked.not = not;
+    return picked;
+  };
+  /** @param {string} text */
+  const tasks = (text) =>
+    text
+      .match(/Task \d/g)
+      ?.sort()
+      .join() ?? "";
+  const one = report(rows, a, a, pick(["CRM"]));
+  assert.equal(tasks(one), "Task 0");
+  assert.ok(one.startsWith("# Work report · " + a + " · CRM\n"));
+  assert.ok(!one.includes("**CRM**"));
+  const two = report(rows, a, a, pick(["CRM", "HR"]));
+  assert.equal(report(rows, a, a, pick(["HR", "CRM"])), two);
+  assert.equal(tasks(two), "Task 0,Task 2");
+  assert.ok(two.startsWith("# Work report · " + a + " · CRM, HR\n"));
+  assert.ok(two.includes("**CRM**") && two.includes("**HR**"));
+  // Excluded projects are not named, and entries without a project stay.
+  const rest = report(rows, a, a, pick(["CRM", "HR"], true));
+  assert.equal(tasks(rest), "Task 1,Task 3");
+  assert.doesNotMatch(rest, /CRM|HR/);
+  assert.ok(rest.includes("**Atlas**"));
+  assert.equal(report(rows, a, a, pick([], true)), report(rows, a, a));
+
+  assert.deepEqual(projectScope(pick([], true)), [""]);
+  assert.deepEqual(projectScope(pick(["CRM"])), ["CRM"]);
+  assert.deepEqual(
+    projectScope(pick(["HR", "CRM"])),
+    projectScope(pick(["CRM", "HR"])),
+  );
+  for (const picked of [pick([]), pick(["CRM"]), pick(["A, B", "C"], true)]) {
+    const restored = scopeProjects(projectScope(picked));
+    assert.deepEqual([...restored], [...picked]);
+    assert.equal(restored.not, picked.not);
+  }
 });
 test("Разделители Markdown и совместимость со старыми дневниками", () => {
   const md = line(item);

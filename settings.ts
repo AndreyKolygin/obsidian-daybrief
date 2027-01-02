@@ -12,6 +12,7 @@ export const defaults = {
   root: "DayBrief",
   place: "tab" as Place,
   hints: true,
+  moveLink: "day" as "day" | "popup",
   desktopEnter: "quick",
   mobileEnter: "quick",
   kind: "0",
@@ -144,6 +145,16 @@ export class PreferencesTab extends PluginSettingTab {
                 left: "Left sidebar",
                 right: "Right sidebar",
               },
+            },
+          },
+          {
+            name: "Open moved entries in",
+            desc: "Applies to the dates in an entry's move history.",
+            aliases: ["popup", "transfer", "перенос", "попап", "окно"],
+            control: {
+              type: "dropdown",
+              key: "moveLink",
+              options: { day: "Journal day", popup: "Pop-up window" },
             },
           },
           {

@@ -91,13 +91,13 @@ Under **Settings → DayBrief → End of day → Days to skip**, select the week
 2. Check **Done** for completed entries. Open **Report** to edit, copy or save a daily summary.
 3. Select **End day** to carry the selected tasks forward. Original entries stay in the journal with links between dates. Saving the report is a separate action.
 
-The number of moves appears below the entry and turns red from the third move. Select it to see the dates and open the entry on any of them. Moving a task across several days counts as one move.
+The number of moves appears below the entry and turns red from the third move. Select it to see the dates and open the entry on any of them. Under **Settings → DayBrief → Journal → Open moved entries in**, choose **Journal day** to go to that day, or **Pop-up window** to read the entry without leaving the current day. Moving a task across several days counts as one move.
 
 ![End workday with three selected tasks, status labels and a destination date](docs/screenshots/close-en.jpg)
 
 ## Prepare a report
 
-Use **Prepare report** to choose a day, week, month or custom range and optionally a project. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
+Use **Prepare report** to choose a day, week, month or custom range. Use **All projects** to pick several projects, or check **Not** to leave the checked ones out. The title lists the projects you picked but never the ones you left out. DayBrief uses the latest entry for each task within that period and excludes entries marked personal. Review the text before copying or saving it. DayBrief does not send reports.
 
 ![Weekly report filtered to Atlas with a checklist under Planned](docs/screenshots/report-en.jpg)
 

@@ -710,6 +710,37 @@ body .wl.wl-main .wl-row[hidden],
   max-height: 22vh;
   overflow: auto;
 }
+.modal.wl-modal.db-peek-modal {
+  width: min(520px, 95vw);
+}
+.wl .db-peek-text {
+  margin: 10px 0 12px;
+  max-height: 50vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.wl .db-peek-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.wl .db-peek-days strong {
+  color: var(--text-normal);
+}
+.wl .db-peek-days button {
+  height: 28px;
+  padding: 0 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: inherit;
+}
+.is-mobile .wl .db-peek-days button {
+  height: 36px;
+}
 .wl .db-destination {
   display: flex;
   align-items: center;
@@ -1455,7 +1486,7 @@ body .wl.wl-main .wl-row[hidden],
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-.wl .db-filters button.db-multi-filter {
+.wl button.db-multi-filter {
   display: block;
   flex: 1 1 auto;
   min-width: 0;
@@ -1464,6 +1495,10 @@ body .wl.wl-main .wl-row[hidden],
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--font-ui-small);
+}
+.wl .db-report-bar button.db-multi-filter {
+  flex: 0 1 auto;
+  max-width: 240px;
 }
 .db-center .db-filters button.db-multi-filter {
   height: 28px;
@@ -1484,7 +1519,7 @@ body .wl.wl-main .wl-row[hidden],
     min-width: 95px;
   }
 }
-.wl .db-filters button.db-multi-filter[data-active="true"] {
+.wl button.db-multi-filter[data-active="true"] {
   color: var(--text-accent);
   box-shadow: inset 0 0 0 1px var(--interactive-accent);
 }

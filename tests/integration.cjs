@@ -371,7 +371,7 @@ test("Настройки, повторное открытие и синхрон�
   await p.refresh();
   assert.equal(
     p.tab.getSettingDefinitions().flatMap((g) => g.items).length,
-    25,
+    26,
   );
   const groups = p.tab.getSettingDefinitions();
   assert.equal(
@@ -1195,6 +1195,62 @@ test("Report drafts restore by period and project and clear on save", async () =
   await host.btn("Save as Markdown").onclick();
   assert.equal(p.app.loadLocalStorage("daybrief:drafts:v1"), null);
 });
+test("Report view filters projects like the journal and keeps separate drafts", async () => {
+  const p = await draftPlugin();
+  const day = "2026-10-16";
+  p.rows = ["CRM", "Atlas", "HR", ""].map((project, i) => ({
+    day,
+    time: "12:00",
+    id: "r" + i,
+    k: 0,
+    p: project,
+    t: "Task " + i,
+    share: true,
+  }));
+  for (const parent of [workspace.rootSplit, workspace.rightSplit]) {
+    const v = draftView(p, day, parent);
+    v.navigate(day, true);
+    const root = v.contentEl;
+    const text = () => v.draft.value;
+    const tasks = () => (text().match(/Task \d/g) ?? []).sort().join();
+    assert.equal(tasks(), "Task 0,Task 1,Task 2,Task 3");
+    await toggleFilter(root, "Projects", "CRM", "HR");
+    assert(root.btn("Projects · 2"));
+    assert.equal(tasks(), "Task 0,Task 2");
+    await toggleFilter(root, "Projects", "Not");
+    assert(root.btn("Not 2 projects"));
+    assert.equal(tasks(), "Task 1,Task 3");
+    // An edited report stays with the projects it was written for.
+    v.draft.value = "Edited";
+    v.draft.dispatchEvent?.({ type: "input" });
+    await toggleFilter(root, "Projects", "HR");
+    assert(root.btn("Not CRM"));
+    assert.equal(tasks(), "Task 1,Task 2,Task 3");
+    const draft = p.drafts.list().find((r) => r.value.text === "Edited");
+    assert.deepEqual(JSON.parse(draft.key).slice(5), [
+      "Not CRM, HR",
+      "not",
+      "CRM",
+      "HR",
+    ]);
+    await toggleFilter(root, "Projects", "HR");
+    assert.equal(text(), "Edited");
+    p.drafts.clear();
+    // Without auto-save, unsaved edits keep the filter closed.
+    p.settings.autoSaveDrafts = false;
+    v.draft.value = "Unsaved";
+    dialog = undefined;
+    await root.btn("Not 2 projects").onclick();
+    assert.equal(dialog, undefined);
+    assert.equal(text(), "Unsaved");
+    assert.match(
+      root.querySelector(".wl-hint").textContent,
+      /^Save your edits/,
+    );
+    p.settings.autoSaveDrafts = true;
+    p.drafts.clear();
+  }
+});
 test("A changed report needs consent before using an older draft", async () => {
   const p = await draftPlugin();
   const day = "2026-10-16";
@@ -1472,6 +1528,48 @@ test("Journal and sidebar group labels, project and both transfer links", async 
       }
       await v.onClose();
     }
+  }
+});
+test("Dates in the move history open a day or a pop-up window, as set", async () => {
+  const p = await draftPlugin(undefined, { root: "Move links" });
+  assert.equal(p.settings.moveLink, "day");
+  const days = ["2026-12-30", "2026-12-31", "2027-01-05"];
+  p.rows = days.map((day, i) => ({
+    day,
+    from: days[i - 1],
+    id: "chain",
+    p: "Atlas",
+    share: true,
+    k: i === 2 ? 2 : 1,
+    t: "Review " + i,
+    time: i ? "00:00" : "12:00",
+  }));
+  for (const root of [workspace.rootSplit, workspace.rightSplit]) {
+    const v = draftView(p, days[1], root);
+    await p.tab.setControlValue("moveLink", "popup");
+    v.navigate(days[1], false);
+    v.captureInput.value = "Unsaved";
+    dialog = undefined;
+    await v.contentEl.querySelector(".db-next").onclick();
+    assert.equal(v.day, days[1]);
+    assert.equal(v.captureInput.value, "Unsaved");
+    const shown = () => dialog.all().map((e) => e.textContent);
+    assert(shown().includes("Review 2"));
+    assert(shown().includes("In progress · Atlas · Work"));
+    // Other dates switch the entry inside the same window.
+    await dialog.btn("30 Dec 2026").onclick();
+    assert(shown().includes("Review 0") && !shown().includes("Review 2"));
+    assert(shown().includes("Planned · Atlas · Work · 12:00"));
+    await dialog.btn("Go to day").onclick();
+    assert.equal(v.day, days[0]);
+    assert(v.contentEl.all().some((e) => e.focused));
+    await p.tab.setControlValue("moveLink", "day");
+    dialog = undefined;
+    await v.contentEl.querySelector(".db-next").onclick();
+    assert.equal(v.day, days[1]);
+    assert.equal(dialog, undefined);
+    v.captureInput.value = "";
+    await v.onClose();
   }
 });
 test("Check and uncheck an individual task in a saved entry across restarts", async () => {

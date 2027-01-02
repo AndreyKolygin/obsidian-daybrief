@@ -28,6 +28,8 @@ import {
 } from "obsidian";
 import {
   Picked,
+  projectScope,
+  scopeProjects,
   Row,
   types,
   linkParts,
@@ -174,12 +176,14 @@ function multiFilter<T>(
   options: () => T[],
   label: (value: T) => string,
   refresh: () => void,
+  ready: () => boolean = () => true,
 ) {
   const all = "All " + title.toLowerCase();
   const trigger = button(
     host,
     title,
     () => {
+      if (!ready()) return;
       const m = modal(app, title, "db-filter-modal");
       const option = (
         host: Box,
@@ -403,7 +407,7 @@ export default class DayBrief extends Plugin {
       if (!rows.length)
         list.createDiv({ cls: "wl-muted", text: "No drafts on this device." });
       for (const r of rows) {
-        const [root, day, kind, target, place, project] = JSON.parse(
+        const [root, day, kind, target, place, ...scope] = JSON.parse(
           r.key,
         ) as string[];
         const isReport = day === "report";
@@ -430,7 +434,7 @@ export default class DayBrief extends Plugin {
         card.createEl("strong", { text: type + " · " + dateLabel });
         const meta = [
           labels[area],
-          isReport ? project : r.value.project,
+          isReport ? scope[0] : r.value.project,
           isReport ? "" : r.value.work ? "Work" : "Personal",
           root === storageRoot(this.settings.root) ? "" : root || "/",
         ];
@@ -498,11 +502,11 @@ export default class DayBrief extends Plugin {
               const field = isReport
                 ? this.preview(
                     restored.contentEl,
-                    report(this.rows, kind, target, project || ""),
+                    report(this.rows, kind, target, scopeProjects(scope)),
                     kind,
                     target,
                     undefined,
-                    [place, project || ""],
+                    [place, ...scope],
                     r,
                   )
                 : this.capture(
@@ -1859,7 +1863,7 @@ class Journal extends ItemView {
   private a = "";
   private b = "";
   private selectedProjects = new Picked<string>();
-  private periodProject = "";
+  private periodProjects = new Picked<string>();
   private target?: { day: string; id: string };
   private categoryFilter = 0;
   private statuses = new Picked<number>();
@@ -2025,16 +2029,75 @@ class Journal extends ItemView {
       "db-undo",
     );
   }
-  private jump(day: string, id: string) {
+  private entryAt(day: string, id: string) {
     const entry = this.plugin.rows.find((x) => x.day === day && x.id === id);
-    if (!entry) {
+    if (!entry)
       new Notice(
         "Could not find the entry for " +
           day +
           ". It may have been moved or deleted.",
       );
-      return;
-    }
+    return entry;
+  }
+  private openMoved(day: string, id: string) {
+    if (this.plugin.settings.moveLink === "popup") this.peek(day, id);
+    else this.jump(day, id);
+  }
+  // Show one copy of a moved entry without leaving the current day.
+  private peek(day: string, id: string) {
+    if (!this.entryAt(day, id)) return;
+    const m = modal(this.app, "", "db-peek-modal");
+    const show = (day: string) => {
+      const x = this.entryAt(day, id);
+      if (!x) return;
+      m.setTitle(pretty(day));
+      m.contentEl.empty();
+      const time = visibleTime(x);
+      m.contentEl.createDiv({
+        cls: "wl-muted",
+        text: [
+          types[x.k],
+          x.p,
+          this.plugin.settings.showCategories &&
+            (x.share ? "Work" : "Personal"),
+          time !== noTime && time,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      });
+      const text = m.contentEl.createDiv({ cls: "db-peek-text" });
+      noteText(text, x.t, this.plugin, this.plugin.journalPath(day));
+      const chain = moveChains(this.plugin.rows).get(id);
+      const days = m.contentEl.createDiv({
+        cls: "db-peek-days",
+        attr: { role: "group", "aria-label": "Move history" },
+      });
+      (chain ? moveDays(chain) : []).forEach((other, i) => {
+        if (i) days.createSpan({ text: "→" });
+        const label = shortDay(other, day);
+        if (other === day) days.createEl("strong", { text: label });
+        else
+          button(days, label, () => show(other)).setAttribute(
+            "title",
+            "Show the entry for " + other,
+          );
+      });
+      button(
+        row(m.contentEl),
+        "Go to day",
+        () => {
+          m.close();
+          this.jump(day, id);
+        },
+        "mod-cta wl-push",
+      );
+    };
+    show(day);
+    m.open();
+  }
+  private jump(day: string, id: string) {
+    const entry = this.entryAt(day, id);
+    if (!entry) return;
     if (this.hasDraft() && !this.canLeave()) {
       new Notice("Save your entry or clear the field first.");
       return;
@@ -2361,11 +2424,7 @@ class Journal extends ItemView {
       categories.hidden = !this.plugin.settings.showCategories;
       categories.selectedIndex = this.categoryFilter;
       const all = this.plugin.rows;
-      if (this.selectedProjects.size) {
-        const available = new Set(all.map((x) => x.p));
-        for (const p of this.selectedProjects)
-          if (!available.has(p)) this.selectedProjects.delete(p);
-      }
+      if (this.selectedProjects.size) this.selectedProjects.keep(projects(all));
       updateStatuses();
       updateProjects();
       const filtered = this.statuses.size || this.selectedProjects.size;
@@ -2564,6 +2623,10 @@ class Journal extends ItemView {
           );
         }
         if (time && !onLine) showTime(info);
+        const openLabel =
+          this.plugin.settings.moveLink === "popup"
+            ? "Show the entry for "
+            : "Go to the entry for ";
         if (chain && (x.from || dest)) {
           const days = moveDays(chain);
           const history = body.createDiv({ cls: "db-history" });
@@ -2594,18 +2657,18 @@ class Journal extends ItemView {
               button(
                 history,
                 text,
-                () => this.jump(day, x.id),
+                () => this.openMoved(day, x.id),
                 "db-history-day",
-              ).setAttribute("title", "Go to the entry for " + day);
+              ).setAttribute("title", openLabel + day);
           });
         }
         if (dest)
           button(
             info,
             "→ " + shortDay(dest, x.day),
-            () => this.jump(dest, x.id),
+            () => this.openMoved(dest, x.id),
             "db-next",
-          ).setAttribute("title", "Go to the entry for " + dest);
+          ).setAttribute("title", openLabel + dest);
         if (q)
           button(info, x.day, () => this.navigate(x.day, false), "db-daylink");
         if (!dest) {
@@ -2700,7 +2763,7 @@ class Journal extends ItemView {
     m.open();
   }
   private drawReport(root: Box) {
-    const bar = row(root),
+    const bar = row(root, "db-report-bar"),
       dates = row(root),
       preview = root.createDiv();
     const range = select(
@@ -2709,20 +2772,30 @@ class Journal extends ItemView {
       this.range,
       "Period",
     );
-    const project = select(bar, [], 0, "Project");
+    const edited = () => !!this.draft && this.draft.value !== this.generated;
+    const updateProjects = multiFilter(
+      this.app,
+      bar,
+      "Projects",
+      this.periodProjects,
+      () => projects(this.plugin.rows),
+      (p) => p,
+      () => changed(),
+      () => {
+        if (!edited() || this.canLeave()) return true;
+        hint.setText(unsaved);
+        return false;
+      },
+    );
     const a = field(dates, "Start date", this.a || this.day, "date"),
       b = field(dates, "End date", this.b || this.day, "date");
     const hint = root.createDiv({ cls: "wl-hint" });
+    const unsaved = "Save your edits before changing filters.";
     const refresh = () => {
-      const ps = ["", ...projects(this.plugin.rows)];
-      project.empty();
-      ps.forEach((p, i) =>
-        project.createEl("option", { text: i ? p : "All projects" }),
-      );
-      if (!ps.includes(this.periodProject)) this.periodProject = "";
-      project.selectedIndex = Math.max(0, ps.indexOf(this.periodProject));
-      if (this.draft && this.draft.value !== this.generated) {
-        hint.setText("Save your edits before changing filters.");
+      this.periodProjects.keep(projects(this.plugin.rows));
+      updateProjects();
+      if (edited()) {
+        hint.setText(unsaved);
         range.selectedIndex = this.range;
         a.value = this.a;
         b.value = this.b;
@@ -2742,7 +2815,12 @@ class Journal extends ItemView {
         hint.setText("Choose a valid date range.");
         return;
       }
-      this.generated = report(this.plugin.rows, start, end, this.periodProject);
+      this.generated = report(
+        this.plugin.rows,
+        start,
+        end,
+        this.periodProjects,
+      );
       this.draft = this.plugin.preview(
         preview,
         this.generated,
@@ -2752,14 +2830,14 @@ class Journal extends ItemView {
           this.generated = text;
           hint.setText("Report saved. You can now change the period.");
         },
-        [this.side ? "sidebar" : "main", this.periodProject],
+        [this.side ? "sidebar" : "main", ...projectScope(this.periodProjects)],
       );
       hint.setText(
         "Only work entries are included. Carried tasks use their latest status in the selected period.",
       );
     };
     button(bar, "Regenerate", () => {
-      if (this.draft && this.draft.value !== this.generated) {
+      if (edited()) {
         const confirm = modal(
           this.app,
           "Discard your changes to the report?",
@@ -2781,7 +2859,7 @@ class Journal extends ItemView {
       } else refresh();
     });
     const changed = () => {
-      if (this.draft && this.draft.value !== this.generated) {
+      if (edited()) {
         if (!this.canLeave()) {
           refresh();
           return;
@@ -2790,10 +2868,9 @@ class Journal extends ItemView {
         this.draft = undefined;
       }
       this.range = range.selectedIndex;
-      this.periodProject = project.selectedIndex > 0 ? project.value : "";
       refresh();
     };
-    range.onchange = project.onchange = changed;
+    range.onchange = changed;
     onDate(a, changed);
     onDate(b, changed);
     this.refreshList = refresh;

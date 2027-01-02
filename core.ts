@@ -36,7 +36,7 @@ export function visibleTime(x: Row) {
     ? ""
     : x.time;
 }
-// Values checked in a journal filter. "Not" shows everything except them.
+// Values checked in a filter. "Not" shows everything except them.
 export class Picked<T> extends Set<T> {
   not = false;
   accepts(value: T) {
@@ -46,6 +46,29 @@ export class Picked<T> extends Set<T> {
     this.clear();
     this.not = false;
   }
+  // The same order whatever was checked first.
+  sorted() {
+    return [...this].sort((a, b) => String(a).localeCompare(String(b), "en"));
+  }
+  // Forget values that no longer exist.
+  keep(values: T[]) {
+    for (const value of this) if (!values.includes(value)) this.delete(value);
+  }
+}
+// The part of a report draft key that describes its projects. No project or
+// a single one is stored by name, as in drafts from earlier versions.
+export function projectScope(picked: Picked<string>) {
+  const names = picked.sorted();
+  if (!names.length) return [""];
+  if (names.length === 1 && !picked.not) return names;
+  const not = picked.not ? "Not " : "";
+  return [not + names.join(", "), not ? "not" : "is", ...names];
+}
+export function scopeProjects(scope: string[]) {
+  const [name, mode, ...names] = scope;
+  const picked = new Picked<string>(mode ? names : name ? [name] : []);
+  picked.not = mode === "not";
+  return picked;
 }
 export function journalOrder(x: Row, y: Row) {
   return (
@@ -469,16 +492,21 @@ export function transfer(all: Row[], chosen: Row[], dest: string) {
     )
     .map((x) => carried(x, dest));
 }
-export function report(rows: Row[], a: string, b: string, project = "") {
-  const list = latest(rows, a, b).filter(
-    (x) => x.share && (!project || x.p === project),
-  );
+export function report(
+  rows: Row[],
+  a: string,
+  b: string,
+  picked = new Picked<string>(),
+) {
+  // Excluded projects stay out of the title: reports are often shared.
+  const names = picked.not ? [] : picked.sorted();
+  const list = latest(rows, a, b).filter((x) => x.share && picked.accepts(x.p));
   if (!list.length) return "";
   const out = [
     "# Work report · " +
       a +
       (a === b ? "" : " – " + b) +
-      (project ? " · " + project : ""),
+      (names.length ? " · " + names.join(", ") : ""),
   ];
   for (const k of [0, 2, 3, 1, 4, 5]) {
     const group = list
@@ -501,7 +529,7 @@ export function report(rows: Row[], a: string, b: string, project = "") {
         ...group.map(
           (x) =>
             "- " +
-            (x.p && !project
+            (x.p && names.length !== 1
               ? "**" +
                 x.p +
                 "**" +
